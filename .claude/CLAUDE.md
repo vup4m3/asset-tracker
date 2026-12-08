@@ -205,6 +205,12 @@ prices   (symbol, date, price)
 - [x] 快照檢視頁：版面對應原 Excel（左資產依分類分區附小計、右債務、底部資產合計／債務合計／淨資產／負債比；無帳戶的分區不顯示；顯示 note）。首頁 = 最新快照檢視 + 月份清單。不含月差異欄（第二階段）
 - [x] `scripts/import_xlsx.py`：匯入原 Excel（年份取自檔名，工作表名稱為月份數字；分類依所在區塊；核對 Excel 合計公式結果，不符即中止；只匯入空資料庫；不加 `--db` 為預覽；機構留空；中間斷掉的帳戶中止）
 
+### 追加項目（第一階段之後）
+- [x] 匯出／匯入：`/data` 頁。匯出完整備份（JSON，`domain::backup`，format = asset-tracker、version 1，帳戶以名稱對應，可匯回）
+      與 CSV（UTF-8 BOM，一行一筆金額，只匯出）；匯入 = **取代全部資料**：上傳 → 預覽 → 勾選確認，
+      寫入前自動把目前資料備份成 `<db 檔>.backup-YYYYMMDD-HHMMSS.json`，驗證規則與網頁輸入相同、任何錯誤整批拒絕
+- [ ] 美化頁面：卡片式、首頁重點數字卡片、淺色／深色切換按鈕（預設跟隨系統，選擇存在 localStorage）
+
 ### 第二階段：分析
 - [ ] 總覽儀表板：本月淨資產、負債比、與上月差異
 - [ ] 資產配置圓餅圖
@@ -218,11 +224,11 @@ prices   (symbol, date, price)
 - [ ] 加密資產：手動輸入 BTC 數量（sats），以價格換算台幣。不得要求或儲存 xpub / 地址
 - [ ] 債務細節：利率、每月應繳、預估還清日；信用卡繳款日提醒
 - [ ] 每月填寫提醒
-- [ ] 匯出 CSV / Excel
+- [x] ~~匯出 CSV / Excel~~（由追加項目「匯出／匯入」取代）
 
 ## 部署
 
 - `cargo build --release` 產生單一執行檔
 - 部署到 Proxmox LXC，以 systemd service 執行
 - 只綁定區網位址；外部存取走 VPN（Tailscale / WireGuard），不直接對公網開 port
-- 備份只需複製 `.db` 檔
+- 備份只需複製 `.db` 檔；或在 `/data` 匯出完整備份（JSON）

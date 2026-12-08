@@ -3,12 +3,14 @@
 mod accounts;
 mod assets;
 mod csrf;
+mod data;
 mod snapshot_view;
 mod snapshots;
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use askama::Template;
+use axum::extract::DefaultBodyLimit;
 use axum::http::StatusCode;
 use axum::middleware;
 use axum::response::{Html, IntoResponse, Redirect, Response};
@@ -16,6 +18,7 @@ use axum::routing::{get, post};
 use axum::Router;
 
 use crate::domain::month::{Month, TAIPEI_UTC_OFFSET_SECS};
+use crate::domain::time::LocalDateTime;
 use crate::error::AppError;
 use crate::AppState;
 
@@ -41,17 +44,36 @@ pub fn router() -> Router<AppState> {
         )
         .route("/snapshots/{month}/edit", get(snapshots::edit_form))
         .route("/snapshots/{month}/delete", post(snapshots::delete))
+        .route("/data", get(data::page))
+        .route("/data/export.json", get(data::export_json))
+        .route("/data/export.csv", get(data::export_csv))
+        .route(
+            "/data/import",
+            post(data::import).layer(DefaultBodyLimit::max(data::UPLOAD_LIMIT)),
+        )
+        .route(
+            "/data/import/confirm",
+            post(data::confirm).layer(DefaultBodyLimit::max(data::UPLOAD_LIMIT)),
+        )
         .route("/static/{*path}", get(assets::serve))
         .layer(middleware::from_fn(csrf::check_origin))
 }
 
-/// 台北時間的本月。
-fn current_month() -> Month {
-    let secs = SystemTime::now()
+fn unix_now() -> i64 {
+    SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
-        .unwrap_or(0);
-    Month::from_unix_secs(secs, TAIPEI_UTC_OFFSET_SECS)
+        .unwrap_or(0)
+}
+
+/// 台北時間的本月。
+fn current_month() -> Month {
+    Month::from_unix_secs(unix_now(), TAIPEI_UTC_OFFSET_SECS)
+}
+
+/// 台北時間的現在。
+fn now_local() -> LocalDateTime {
+    LocalDateTime::from_unix_secs(unix_now(), TAIPEI_UTC_OFFSET_SECS)
 }
 
 /// 渲染模板並帶上狀態碼。

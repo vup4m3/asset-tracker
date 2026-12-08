@@ -6,15 +6,28 @@ pub mod domain;
 pub mod error;
 pub mod routes;
 
+use std::path::PathBuf;
+
 use sqlx::SqlitePool;
 
 /// 所有 handler 共用的狀態。
 #[derive(Clone)]
 pub struct AppState {
     pub pool: SqlitePool,
+    /// 匯入前自動備份的檔名前綴（例：`/srv/asset.db`，備份為 `/srv/asset.db.backup-….json`）；
+    /// `None` 表示不寫備份檔（記憶體資料庫、測試）。
+    pub backup_prefix: Option<PathBuf>,
 }
 
-/// 組出完整的 router。
+/// 組出完整的 router（不寫匯入前備份檔）。
 pub fn app(pool: SqlitePool) -> axum::Router {
-    routes::router().with_state(AppState { pool })
+    app_with_backups(pool, None)
+}
+
+/// 組出完整的 router；匯入前把目前資料備份到 `backup_prefix` 旁。
+pub fn app_with_backups(pool: SqlitePool, backup_prefix: Option<PathBuf>) -> axum::Router {
+    routes::router().with_state(AppState {
+        pool,
+        backup_prefix,
+    })
 }

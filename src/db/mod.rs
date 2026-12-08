@@ -1,6 +1,7 @@
 //! 所有 SQL 都在這個模組底下，每個資料表一個子模組。
 
 pub mod accounts;
+pub mod backup;
 pub mod snapshots;
 
 use std::str::FromStr;

@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}資料｜資產追蹤{% endblock %}
+{% block content %}
+<h1>資料</h1>
+
+{% if imported %}
+<p class="notice">
+  匯入完成。
+  {% if let Some(f) = backup_file %}匯入前的資料已備份到 <code>{{ f }}</code>，需要時可以再匯入這個檔案還原。{% endif %}
+</p>
+{% endif %}
+
+<section class="card">
+  <h2>匯出</h2>
+  <ul class="plain">
+    <li>
+      <a class="button" href="/data/export.json" download>完整備份（JSON）</a>
+      <span class="hint">包含所有帳戶（含開立／封存月份、排序、機構）與快照，可以匯入還原。</span>
+    </li>
+    <li>
+      <a class="button" href="/data/export.csv" download>CSV（給 Excel）</a>
+      <span class="hint">一行一筆金額：月份、種類、分類、帳戶、機構、金額。只能匯出，不能匯入。</span>
+    </li>
+  </ul>
+</section>
+
+<section class="card">
+  <h2>匯入</h2>
+  <p class="hint">選擇由本程式匯出的完整備份（JSON）。匯入會<strong>取代目前全部資料</strong>；上傳後會先顯示預覽，確認後才寫入。</p>
+  {% if !errors.is_empty() %}
+  <div class="error-box">
+    <p>無法匯入，目前資料未變動：</p>
+    <ul>{% for e in errors %}<li>{{ e }}</li>{% endfor %}</ul>
+  </div>
+  {% endif %}
+  <form method="post" action="/data/import" enctype="multipart/form-data" class="form">
+    <input type="file" name="file" accept=".json,application/json" required>
+    <div class="actions"><button type="submit">上傳並預覽</button></div>
+  </form>
+</section>
+{% endblock %}

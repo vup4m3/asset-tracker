@@ -1,4 +1,5 @@
 use std::net::SocketAddr;
+use std::path::PathBuf;
 
 const DEFAULT_LISTEN_ADDR: &str = "127.0.0.1:3000";
 
@@ -21,5 +22,33 @@ impl Config {
             database_url,
             listen_addr,
         })
+    }
+}
+
+/// 由 `DATABASE_URL` 取出 SQLite 檔案路徑；記憶體資料庫回傳 `None`。
+pub fn sqlite_file_path(url: &str) -> Option<PathBuf> {
+    let rest = url
+        .strip_prefix("sqlite://")
+        .or_else(|| url.strip_prefix("sqlite:"))?;
+    let path = rest.split('?').next().unwrap_or("");
+    (!path.is_empty() && path != ":memory:").then(|| PathBuf::from(path))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn extracts_sqlite_file_path() {
+        assert_eq!(
+            sqlite_file_path("sqlite:dev.db"),
+            Some(PathBuf::from("dev.db"))
+        );
+        assert_eq!(
+            sqlite_file_path("sqlite:///srv/asset.db?mode=rwc"),
+            Some(PathBuf::from("/srv/asset.db"))
+        );
+        assert_eq!(sqlite_file_path("sqlite::memory:"), None);
+        assert_eq!(sqlite_file_path("postgres://x"), None);
     }
 }

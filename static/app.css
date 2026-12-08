@@ -355,3 +355,23 @@ table.sheet-block td.num {
     font-size: 1.5rem;
   }
 }
+
+/* ---------- 資料頁 ---------- */
+
+ul.plain {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+ul.plain .hint {
+  margin-left: 0.75rem;
+}
+
+.error-box {
+  border: 1px solid var(--danger);
+  border-radius: 6px;
+  padding: 0.5rem 0.75rem;
+  color: var(--danger);
+}

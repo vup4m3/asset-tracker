@@ -1,5 +1,5 @@
-use asset_tracker::config::Config;
-use asset_tracker::{app, db};
+use asset_tracker::config::{sqlite_file_path, Config};
+use asset_tracker::{app_with_backups, db};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -11,6 +11,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let listener = tokio::net::TcpListener::bind(config.listen_addr).await?;
     tracing::info!("listening on http://{}", config.listen_addr);
-    axum::serve(listener, app(pool)).await?;
+    let backup_prefix = sqlite_file_path(&config.database_url);
+    axum::serve(listener, app_with_backups(pool, backup_prefix)).await?;
     Ok(())
 }

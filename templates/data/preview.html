@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}匯入預覽｜資產追蹤{% endblock %}
+{% block content %}
+<h1>匯入預覽</h1>
+
+<p class="notice">
+  這份備份有 {{ accounts }} 個帳戶（其中 {{ closed }} 個已封存）、{{ rows.len() }} 張快照。
+  匯入會<strong>取代目前全部資料</strong>（目前有 {{ current_accounts }} 個帳戶、{{ current_snapshots }} 張快照）。
+</p>
+
+{% if rows.is_empty() %}
+<p class="empty">這份備份沒有快照。</p>
+{% else %}
+<table class="accounts">
+  <thead><tr><th>月份</th><th class="num">資產合計</th><th class="num">債務合計</th><th class="num">淨資產</th></tr></thead>
+  <tbody>
+    {% for r in rows %}
+    <tr><td>{{ r.month }}</td><td class="num">{{ r.assets }}</td><td class="num">{{ r.liabilities }}</td><td class="num">{{ r.net_worth }}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+<form method="post" action="/data/import/confirm" class="form">
+  <input type="hidden" name="backup" value="{{ json }}">
+  <label class="inline"><input type="checkbox" name="confirm" required> 我了解匯入會取代目前全部資料</label>
+  {% if let Some(e) = error %}<span class="error">{{ e }}</span>{% endif %}
+  <div class="actions">
+    <button type="submit" class="danger">匯入</button>
+    <a href="/data">取消</a>
+  </div>
+</form>
+{% endblock %}
