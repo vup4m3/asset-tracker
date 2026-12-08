@@ -12,6 +12,7 @@ use super::snapshots::load;
 use crate::db;
 use crate::db::snapshots::Snapshot;
 use crate::domain::account::{Account, Category, Kind};
+use crate::domain::allocation::Allocation;
 use crate::domain::money::{format_amount, format_percent};
 use crate::domain::month::Month;
 use crate::domain::snapshot;
@@ -51,6 +52,17 @@ struct Side {
     blocks: Vec<CategoryBlock>,
 }
 
+/// 圓餅圖的一塊；同時是圖例與表格檢視的一列。
+struct SliceView {
+    label: &'static str,
+    /// 配色槽位（1 起算），依分類固定，不依大小排名
+    series: usize,
+    /// 原始金額，給圖表使用
+    value: i64,
+    amount: Amount,
+    share: String,
+}
+
 struct SnapshotView {
     month: String,
     note: Option<String>,
@@ -62,6 +74,9 @@ struct SnapshotView {
     liabilities: Amount,
     net_worth: Amount,
     debt_ratio: String,
+    allocation: Vec<SliceView>,
+    /// 小計為負、未畫進圓餅圖的分類，例：`存款 -5,000`
+    allocation_excluded: Vec<String>,
 }
 
 struct MonthLink {
@@ -108,6 +123,8 @@ async fn build(
         })
         .collect();
 
+    let allocation = Allocation::of_assets(&summary);
+
     Ok(SnapshotView {
         month: snap.month.to_string(),
         note: snap.note.clone(),
@@ -121,6 +138,22 @@ async fn build(
         debt_ratio: summary
             .debt_ratio()
             .map_or_else(|| "—".to_string(), |r| format_percent(r, 1)),
+        allocation: allocation
+            .slices
+            .iter()
+            .map(|s| SliceView {
+                label: s.category.as_str(),
+                series: s.category.index() + 1,
+                value: s.amount,
+                amount: s.amount.into(),
+                share: format_percent(s.share, 1),
+            })
+            .collect(),
+        allocation_excluded: allocation
+            .excluded
+            .iter()
+            .map(|&(c, v)| format!("{} {}", c.as_str(), format_amount(v)))
+            .collect(),
     })
 }
 

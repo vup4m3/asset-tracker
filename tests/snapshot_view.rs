@@ -163,3 +163,30 @@ async fn empty_home_guides_next_steps() {
     assert!(body.contains("href=\"/accounts/new\""));
     assert!(body.contains("href=\"/snapshots/new\""));
 }
+
+#[tokio::test]
+async fn shows_asset_allocation_with_table_view() {
+    let pool = pool().await;
+    import_excel(&pool).await;
+    let (s, body) = get(&pool, "/snapshots/2026-07").await;
+    assert_eq!(s, StatusCode::OK);
+    assert!(body.contains("<h2>資產配置</h2>"));
+    assert!(body.contains(r#"data-chart="donut""#));
+    assert!(body.contains("/static/chart.umd.min.js"));
+    // 圖表資料在表格的 data-* 屬性；配色依分類固定（存款 = 1、投資 = 2）
+    assert!(body.contains(r#"data-series="1" data-value="126425" data-label="存款""#));
+    assert!(body.contains(r#"data-series="2" data-value="440710" data-label="投資""#));
+    assert!(body.contains("22.3%") && body.contains("77.7%"));
+    // 沒有加密資產：不出現
+    assert!(!body.contains(r#"data-label="加密資產""#));
+}
+
+#[tokio::test]
+async fn chart_scripts_are_served_locally() {
+    let pool = pool().await;
+    for path in ["/static/chart.umd.min.js", "/static/charts.js"] {
+        let (s, body) = get(&pool, path).await;
+        assert_eq!(s, StatusCode::OK, "{path}");
+        assert!(!body.is_empty());
+    }
+}

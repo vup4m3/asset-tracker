@@ -1,6 +1,7 @@
 //! 純邏輯：只接收與回傳普通 struct，不得依賴 sqlx 或 axum。
 
 pub mod account;
+pub mod allocation;
 pub mod backup;
 pub mod export;
 pub mod form;

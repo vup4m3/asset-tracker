@@ -23,6 +23,10 @@
   --warning-text: #6c5300;
   --shadow: 0 1px 2px rgba(31, 35, 40, 0.06), 0 1px 3px rgba(31, 35, 40, 0.08);
   --radius: 10px;
+  /* 圖表配色：分類色固定順序（已以色覺辨識驗證：淺色、深色各自驗證） */
+  --series-1: #257de0;
+  --series-2: #f47230;
+  --series-3: #00b894;
 }
 
 :root[data-theme="dark"] {
@@ -42,6 +46,9 @@
   --warning-soft: #3b2e0a;
   --warning-text: #e3b341;
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -62,6 +69,12 @@
     --warning-soft: #3b2e0a;
     --warning-text: #e3b341;
     --shadow: 0 1px 3px rgba(0, 0, 0, 0.5);
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
+  --series-1: #338ced;
+  --series-2: #e76624;
+  --series-3: #00a888;
   }
 }
 
@@ -675,6 +688,73 @@ table.sheet-block td.num {
   text-align: right;
 }
 
+/* ---------- 圖表 ---------- */
+
+.chart {
+  position: relative;
+}
+
+.chart-donut {
+  width: 12rem;
+  height: 12rem;
+  flex: none;
+}
+
+.allocation-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 2.5rem;
+}
+
+table.legend {
+  border-collapse: collapse;
+  min-width: 18rem;
+}
+
+table.legend th,
+table.legend td {
+  padding: 0.35rem 0.6rem;
+  text-align: left;
+  border-bottom: 1px solid var(--border);
+}
+
+table.legend th {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+table.legend th.num,
+table.legend td.num {
+  text-align: right;
+}
+
+table.legend tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.swatch {
+  display: inline-block;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 3px;
+  margin-right: 0.5rem;
+  vertical-align: -0.05rem;
+}
+
+.swatch.s1 {
+  background: var(--series-1);
+}
+
+.swatch.s2 {
+  background: var(--series-2);
+}
+
+.swatch.s3 {
+  background: var(--series-3);
+}
+
 /* ---------- 資料頁 ---------- */
 
 ul.plain {
@@ -750,5 +830,14 @@ ul.plain li {
 
   .kpi dd {
     font-size: 1.2rem;
+  }
+
+  .chart-donut {
+    margin: 0 auto;
+  }
+
+  table.legend {
+    width: 100%;
+    min-width: 0;
   }
 }

@@ -58,7 +58,7 @@ src/
 └── prices/          外部價格來源（第三階段）
 migrations/          sqlx migration
 templates/           Askama 模板；htmx 局部更新用 templates/partials/
-static/              htmx.min.js（2.0.11）、chart.umd.min.js、app.css、app.js、theme.js（皆為本地檔，不引用 CDN）
+static/              htmx.min.js（2.0.11）、chart.umd.min.js（Chart.js 4.6.3）、app.css、app.js、theme.js、charts.js（皆為本地檔，不引用 CDN）
 tests/               整合測試，使用記憶體內 SQLite（sqlite::memory:）
 scripts/import_xlsx.py   一次性匯入舊 Excel，只用 Python 標準函式庫（zipfile + xml + sqlite3），不依賴 openpyxl；
                          也用 --emit-fixture 產生驗收測試資料（同一份解析程式）
@@ -101,6 +101,8 @@ tests/fixtures/      虛構範例 Excel 與由它產生的測試資料；**真�
 - 例外：純前端、不需要伺服器資料的小互動（如「沿用上月」複製數字、淺色／深色切換）寫在 `static/app.js`，保持精簡、不引入框架。
   主題：預設跟隨系統；切換後存在 localStorage，由 `<head>` 同步載入的 `static/theme.js` 在繪製前套用 `<html data-theme>`（避免閃爍）。
 - 顏色一律用 `app.css` 的 CSS 變數；深色主題只覆寫變數。
+- 圖表（`static/charts.js`）：資料由伺服器放在圖旁表格的 `data-*` 屬性（表格同時是圖例與表格檢視），JS 只負責畫、不做計算；
+  數字（含佔比）在 `domain/` 算好並格式化。配色用 `--series-1..3`（依實體固定，不依排名），切換主題時重畫。
 - 介面文字使用繁體中文。
 - 不引入任何外部 CDN，所有 JS/CSS 放在 `static/` 並嵌入執行檔。
 - 不做登入驗證，存取控制交給網路層（VPN）。
@@ -215,7 +217,7 @@ prices   (symbol, date, price)
 
 ### 第二階段：分析
 - [ ] 總覽儀表板：本月淨資產、負債比、與上月差異
-- [ ] 資產配置圓餅圖
+- [x] 資產配置圓餅圖：快照檢視頁，依分類的環狀圖（`domain::allocation`），小計為負的分類不畫、另外註明
 - [ ] 淨資產 / 總資產 / 總債務趨勢折線圖
 - [ ] 單一帳戶歷史走勢
 - [ ] 月對月差異表
