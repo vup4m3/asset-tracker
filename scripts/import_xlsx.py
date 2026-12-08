@@ -2,9 +2,9 @@
 """匯入原 Excel（每張工作表一個月）到 asset-tracker 的 SQLite 資料庫。
 
 用法：
-  python3 scripts/import_xlsx.py docs/2026.xlsx                  # 預覽：解析、核對，不碰資料庫
-  python3 scripts/import_xlsx.py docs/2026.xlsx --db asset.db    # 匯入（資料庫須已建立且為空）
-  python3 scripts/import_xlsx.py docs/2026.xlsx --emit-fixture > tests/fixtures/excel_2026.rs
+  python3 scripts/import_xlsx.py 2026.xlsx                  # 預覽：解析、核對，不碰資料庫
+  python3 scripts/import_xlsx.py 2026.xlsx --db asset.db    # 匯入（資料庫須已建立且為空）
+  python3 scripts/import_xlsx.py tests/fixtures/2026.xlsx --emit-fixture > tests/fixtures/sample_2026.rs
 
 規則（見 .claude/CLAUDE.md、docs/adr/0001）：
 - 只用標準函式庫（zipfile + xml + sqlite3）。年份取自檔名，工作表名稱為月份數字。
@@ -357,7 +357,7 @@ def emit_fixture(path, accounts, months):
 
 def main():
     parser = argparse.ArgumentParser(description="匯入原 Excel 到 asset-tracker 資料庫")
-    parser.add_argument("xlsx", help="Excel 檔，檔名為年份（例：docs/2026.xlsx）")
+    parser.add_argument("xlsx", help="Excel 檔，檔名為年份（例：2026.xlsx）")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--db", help="要匯入的 SQLite 資料庫（例：asset.db 或 sqlite:asset.db）")
     mode.add_argument("--emit-fixture", action="store_true", help="輸出 Rust 驗收測試資料")
