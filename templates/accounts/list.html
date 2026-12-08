@@ -1,9 +1,10 @@
 {% extends "base.html" %}
+{% block nav_accounts %}aria-current="page"{% endblock %}
 {% block title %}帳戶｜資產追蹤{% endblock %}
 {% block content %}
 <div class="page-head">
   <h1>帳戶</h1>
-  <a class="button" href="/accounts/new">新增帳戶</a>
+  <a class="button primary" href="/accounts/new">＋ 新增帳戶</a>
 </div>
 
 {% for section in sections %}

@@ -1,9 +1,10 @@
 {% extends "base.html" %}
+{% block nav_snapshots %}aria-current="page"{% endblock %}
 {% block title %}{% if let Some(v) = view %}{{ v.month }} 快照｜{% endif %}資產追蹤{% endblock %}
 {% block content %}
 <div class="snapshot-layout">
   <aside class="month-list">
-    <a class="button" href="/snapshots/new">新增快照</a>
+    <a class="button primary" href="/snapshots/new">＋ 新增快照</a>
     {% if !months.is_empty() %}
     <ul>
       {% for m in months %}
@@ -24,6 +25,13 @@
       </nav>
     </div>
 
+    <dl class="kpis">
+      <div class="kpi accent"><dt>淨資產</dt><dd class="num{% if v.net_worth.negative %} negative{% endif %}">{{ v.net_worth.text }}</dd></div>
+      <div class="kpi"><dt>資產合計</dt><dd class="num{% if v.assets.negative %} negative{% endif %}">{{ v.assets.text }}</dd></div>
+      <div class="kpi"><dt>債務合計</dt><dd class="num{% if v.liabilities.negative %} negative{% endif %}">{{ v.liabilities.text }}</dd></div>
+      <div class="kpi"><dt>負債比</dt><dd class="num">{{ v.debt_ratio }}</dd></div>
+    </dl>
+
     {% if let Some(note) = v.note %}<p class="snapshot-note">備註：{{ note }}</p>{% endif %}
 
     {% if v.unfilled > 0 %}
@@ -35,7 +43,7 @@
 
     <div class="sheet">
       {% for side in v.sides %}
-      <section class="side">
+      <section class="side card">
         <h2>{{ side.label }}</h2>
         {% if side.blocks.is_empty() %}<p class="empty">（無）</p>{% endif %}
         {% for b in side.blocks %}
@@ -65,12 +73,6 @@
       {% endfor %}
     </div>
 
-    <dl class="totals">
-      <div><dt>資產合計</dt><dd class="num{% if v.assets.negative %} negative{% endif %}">{{ v.assets.text }}</dd></div>
-      <div><dt>債務合計</dt><dd class="num{% if v.liabilities.negative %} negative{% endif %}">{{ v.liabilities.text }}</dd></div>
-      <div><dt>淨資產</dt><dd class="num{% if v.net_worth.negative %} negative{% endif %}">{{ v.net_worth.text }}</dd></div>
-      <div><dt>負債比</dt><dd class="num">{{ v.debt_ratio }}</dd></div>
-    </dl>
     {% else %}
     <h1>資產追蹤</h1>
     <p>尚無快照。開始使用：</p>

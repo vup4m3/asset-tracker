@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block nav_accounts %}aria-current="page"{% endblock %}
 {% block title %}{{ title }}｜資產追蹤{% endblock %}
 {% block content %}
 <h1>{{ title }}</h1>
@@ -46,7 +47,7 @@
   </label>
 
   <div class="actions">
-    <button type="submit">儲存</button>
+    <button type="submit" class="primary">儲存</button>
     <a href="/accounts">取消</a>
   </div>
 </form>

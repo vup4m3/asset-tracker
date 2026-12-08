@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% block nav_data %}aria-current="page"{% endblock %}
 {% block title %}資料｜資產追蹤{% endblock %}
 {% block content %}
 <h1>資料</h1>
@@ -35,7 +36,7 @@
   {% endif %}
   <form method="post" action="/data/import" enctype="multipart/form-data" class="form">
     <input type="file" name="file" accept=".json,application/json" required>
-    <div class="actions"><button type="submit">上傳並預覽</button></div>
+    <div class="actions"><button type="submit" class="primary">上傳並預覽</button></div>
   </form>
 </section>
 {% endblock %}

@@ -58,7 +58,7 @@ src/
 └── prices/          外部價格來源（第三階段）
 migrations/          sqlx migration
 templates/           Askama 模板；htmx 局部更新用 templates/partials/
-static/              htmx.min.js（2.0.11）、chart.umd.min.js、app.css、app.js（皆為本地檔，不引用 CDN）
+static/              htmx.min.js（2.0.11）、chart.umd.min.js、app.css、app.js、theme.js（皆為本地檔，不引用 CDN）
 tests/               整合測試，使用記憶體內 SQLite（sqlite::memory:）
 scripts/import_xlsx.py   一次性匯入舊 Excel，只用 Python 標準函式庫（zipfile + xml + sqlite3），不依賴 openpyxl；
                          也用 --emit-fixture 產生驗收測試資料（同一份解析程式）
@@ -98,7 +98,9 @@ tests/fixtures/      虛構範例 Excel 與由它產生的測試資料；**真�
 
 ### 前端
 - 頁面由伺服器渲染；互動用 htmx 的局部替換。
-- 例外：純前端、不需要伺服器資料的小互動（如「沿用上月」複製數字）寫在 `static/app.js`，保持精簡、不引入框架。
+- 例外：純前端、不需要伺服器資料的小互動（如「沿用上月」複製數字、淺色／深色切換）寫在 `static/app.js`，保持精簡、不引入框架。
+  主題：預設跟隨系統；切換後存在 localStorage，由 `<head>` 同步載入的 `static/theme.js` 在繪製前套用 `<html data-theme>`（避免閃爍）。
+- 顏色一律用 `app.css` 的 CSS 變數；深色主題只覆寫變數。
 - 介面文字使用繁體中文。
 - 不引入任何外部 CDN，所有 JS/CSS 放在 `static/` 並嵌入執行檔。
 - 不做登入驗證，存取控制交給網路層（VPN）。
@@ -209,7 +211,7 @@ prices   (symbol, date, price)
 - [x] 匯出／匯入：`/data` 頁。匯出完整備份（JSON，`domain::backup`，format = asset-tracker、version 1，帳戶以名稱對應，可匯回）
       與 CSV（UTF-8 BOM，一行一筆金額，只匯出）；匯入 = **取代全部資料**：上傳 → 預覽 → 勾選確認，
       寫入前自動把目前資料備份成 `<db 檔>.backup-YYYYMMDD-HHMMSS.json`，驗證規則與網頁輸入相同、任何錯誤整批拒絕
-- [ ] 美化頁面：卡片式、首頁重點數字卡片、淺色／深色切換按鈕（預設跟隨系統，選擇存在 localStorage）
+- [x] 美化頁面：卡片式、首頁重點數字卡片、淺色／深色切換按鈕（預設跟隨系統，選擇存在 localStorage）
 
 ### 第二階段：分析
 - [ ] 總覽儀表板：本月淨資產、負債比、與上月差異

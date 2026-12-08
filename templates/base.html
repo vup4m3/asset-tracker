@@ -3,19 +3,27 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <title>{% block title %}資產追蹤{% endblock %}</title>
+  <script src="/static/theme.js"></script>
   <link rel="stylesheet" href="/static/app.css">
   <script src="/static/htmx.min.js" defer></script>
   <script src="/static/app.js" defer></script>
 </head>
 <body>
-  <header>
-    <a class="brand" href="/">資產追蹤</a>
-    <nav>
-      <a href="/">快照</a>
-      <a href="/accounts">帳戶</a>
-      <a href="/data">資料</a>
-    </nav>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/">資產追蹤</a>
+      <nav>
+        <a href="/" {% block nav_snapshots %}{% endblock %}>快照</a>
+        <a href="/accounts" {% block nav_accounts %}{% endblock %}>帳戶</a>
+        <a href="/data" {% block nav_data %}{% endblock %}>資料</a>
+      </nav>
+      <button type="button" class="theme-toggle" data-theme-toggle
+              aria-label="切換淺色／深色模式" title="切換淺色／深色模式">
+        <span class="when-light">☾ 深色</span><span class="when-dark">☀ 淺色</span>
+      </button>
+    </div>
   </header>
   <main>
     {% block content %}{% endblock %}
