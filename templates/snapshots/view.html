@@ -36,31 +36,38 @@
       <div class="kpi"><dt>負債比</dt><dd class="num">{{ v.debt_ratio }}</dd></div>
     </dl>
 
-    {% if !v.allocation.is_empty() %}
+    {% if !v.donuts.is_empty() %}
     <section class="card allocation">
       <h2>資產配置</h2>
-      <div class="allocation-body">
-        <div class="chart chart-donut">
-          <canvas data-chart="donut" data-table="allocation-table" role="img"
-                  aria-label="{{ v.month }} 資產配置圓餅圖，數值見旁邊的表格"></canvas>
-        </div>
-        <table class="legend" id="allocation-table">
-          <thead><tr><th>分類</th><th class="num">金額</th><th class="num">佔比</th></tr></thead>
-          <tbody>
-            {% for s in v.allocation %}
-            <tr data-series="{{ s.series }}" data-value="{{ s.value }}" data-label="{{ s.label }}"
-                data-tooltip="{{ s.label }}：{{ s.amount.text }}（{{ s.share }}）">
-              <td><span class="swatch s{{ s.series }}" aria-hidden="true"></span>{{ s.label }}</td>
-              <td class="num">{{ s.amount.text }}</td>
-              <td class="num">{{ s.share }}</td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
+      <div class="donuts">
+        {% for d in v.donuts %}
+        <figure class="donut-figure">
+          <figcaption>{{ d.title }}</figcaption>
+          <div class="allocation-body">
+            <div class="chart chart-donut">
+              <canvas data-chart="donut" data-table="{{ d.id }}" role="img"
+                      aria-label="{{ v.month }} {{ d.title }}圓餅圖，數值見旁邊的表格"></canvas>
+            </div>
+            <table class="legend" id="{{ d.id }}">
+              <thead><tr><th>{{ d.column }}</th><th class="num">金額</th><th class="num">佔比</th></tr></thead>
+              <tbody>
+                {% for s in d.slices %}
+                <tr data-series="{{ s.series }}" data-value="{{ s.value }}" data-label="{{ s.label }}"
+                    data-tooltip="{{ s.label }}：{{ s.amount.text }}（{{ s.share }}）">
+                  <td><span class="swatch s{{ s.series }}" aria-hidden="true"></span>{{ s.label }}</td>
+                  <td class="num">{{ s.amount.text }}</td>
+                  <td class="num">{{ s.share }}</td>
+                </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+          {% if !d.excluded.is_empty() %}
+          <p class="hint">金額為負無法畫成扇形，未列入圖中：{% for e in d.excluded %}{% if !loop.first %}、{% endif %}{{ e }}{% endfor %}</p>
+          {% endif %}
+        </figure>
+        {% endfor %}
       </div>
-      {% if !v.allocation_excluded.is_empty() %}
-      <p class="hint">小計為負的分類無法畫成扇形，未列入圖中：{% for e in v.allocation_excluded %}{% if !loop.first %}、{% endif %}{{ e }}{% endfor %}</p>
-      {% endif %}
     </section>
     {% endif %}
 

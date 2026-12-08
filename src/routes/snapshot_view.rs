@@ -12,7 +12,7 @@ use super::{render, Amount};
 use crate::db;
 use crate::db::snapshots::Snapshot;
 use crate::domain::account::{Account, Category, Kind};
-use crate::domain::allocation::Allocation;
+use crate::domain::allocation::{breakdown, Allocation};
 use crate::domain::money::{format_amount, format_percent};
 use crate::domain::month::Month;
 use crate::domain::snapshot;
@@ -39,9 +39,9 @@ struct Side {
 
 /// 圓餅圖的一塊；同時是圖例與表格檢視的一列。
 struct SliceView {
-    label: &'static str,
-    /// 配色槽位（1 起算），依分類固定，不依大小排名
-    series: usize,
+    label: String,
+    /// 配色槽位：`1`～`8`，或 `other`（其他）；依實體固定，不依大小排名
+    series: String,
     /// 原始金額，給圖表使用
     value: i64,
     amount: Amount,
@@ -59,9 +59,19 @@ struct SnapshotView {
     liabilities: Amount,
     net_worth: Amount,
     debt_ratio: String,
-    allocation: Vec<SliceView>,
-    /// 小計為負、未畫進圓餅圖的分類，例：`存款 -5,000`
-    allocation_excluded: Vec<String>,
+    /// 資產配置卡片中的圓餅圖：依分類、投資部位
+    donuts: Vec<DonutView>,
+}
+
+struct DonutView {
+    title: &'static str,
+    /// 表格 id，圖表由此讀取資料
+    id: &'static str,
+    /// 第一欄標題
+    column: &'static str,
+    slices: Vec<SliceView>,
+    /// 金額為負、未畫進圖中的部分，例：`存款 -5,000`
+    excluded: Vec<String>,
 }
 
 struct MonthLink {
@@ -108,7 +118,64 @@ async fn build(
         })
         .collect();
 
+    let mut donuts = Vec::new();
     let allocation = Allocation::of_assets(&summary);
+    if !allocation.slices.is_empty() {
+        donuts.push(DonutView {
+            title: "依分類",
+            id: "allocation-table",
+            column: "分類",
+            slices: allocation
+                .slices
+                .iter()
+                .map(|s| SliceView {
+                    label: s.category.as_str().to_string(),
+                    series: (s.category.index() + 1).to_string(),
+                    value: s.amount,
+                    amount: s.amount.into(),
+                    share: format_percent(s.share, 1),
+                })
+                .collect(),
+            excluded: allocation
+                .excluded
+                .iter()
+                .map(|&(c, v)| format!("{} {}", c.as_str(), format_amount(v)))
+                .collect(),
+        });
+    }
+    // 投資部位：投資分類中有金額的帳戶，依顯示順序（未填者不列入）
+    let positions = breakdown(
+        shown
+            .iter()
+            .filter(|a| a.category == Category::Investment)
+            .filter_map(|a| entries.get(&a.id).map(|&v| (a.name.clone(), v)))
+            .collect(),
+    );
+    if positions.parts.len() >= 2 {
+        donuts.push(DonutView {
+            title: "投資部位",
+            id: "positions-table",
+            column: "帳戶",
+            slices: positions
+                .parts
+                .into_iter()
+                .map(|p| SliceView {
+                    series: p
+                        .series
+                        .map_or_else(|| "other".to_string(), |n| n.to_string()),
+                    value: p.amount,
+                    amount: p.amount.into(),
+                    share: format_percent(p.share, 1),
+                    label: p.label,
+                })
+                .collect(),
+            excluded: positions
+                .excluded
+                .iter()
+                .map(|(name, v)| format!("{name} {}", format_amount(*v)))
+                .collect(),
+        });
+    }
 
     Ok(SnapshotView {
         month: snap.month.to_string(),
@@ -123,22 +190,7 @@ async fn build(
         debt_ratio: summary
             .debt_ratio()
             .map_or_else(|| "—".to_string(), |r| format_percent(r, 1)),
-        allocation: allocation
-            .slices
-            .iter()
-            .map(|s| SliceView {
-                label: s.category.as_str(),
-                series: s.category.index() + 1,
-                value: s.amount,
-                amount: s.amount.into(),
-                share: format_percent(s.share, 1),
-            })
-            .collect(),
-        allocation_excluded: allocation
-            .excluded
-            .iter()
-            .map(|&(c, v)| format!("{} {}", c.as_str(), format_amount(v)))
-            .collect(),
+        donuts,
     })
 }
 

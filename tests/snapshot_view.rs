@@ -190,3 +190,33 @@ async fn chart_scripts_are_served_locally() {
         assert!(!body.is_empty());
     }
 }
+
+#[tokio::test]
+async fn shows_investment_positions_in_display_order() {
+    let pool = pool().await;
+    import_excel(&pool).await;
+    let (_, body) = get(&pool, "/snapshots/2026-07").await;
+    assert!(body.contains("<figcaption>投資部位</figcaption>"));
+    let start = body
+        .find(r#"id="positions-table""#)
+        .expect("positions table");
+    let table = &body[start..start + body[start..].find("</table>").unwrap()];
+    // 依帳戶顯示順序、配色依序 1～4；已封存的短債基金A 不在 7 月
+    let expected = [
+        ("1", 168_450, "台股ETF", "38.2%"),
+        ("2", 46_120, "美股ETF", "10.5%"),
+        ("3", 61_340, "短債基金B", "13.9%"),
+        ("4", 164_800, "個股A", "37.4%"),
+    ];
+    let mut pos = 0;
+    for (series, value, label, share) in expected {
+        let needle = format!(r#"data-series="{series}" data-value="{value}" data-label="{label}""#);
+        let at = table[pos..]
+            .find(&needle)
+            .unwrap_or_else(|| panic!("{needle}"))
+            + pos;
+        assert!(table[at..].contains(share), "{label} {share}");
+        pos = at;
+    }
+    assert!(!table.contains("短債基金A"));
+}
