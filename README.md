@@ -61,11 +61,54 @@ DATABASE_URL=sqlite:asset.db ./target/release/asset-tracker
 
 Open <http://127.0.0.1:3000>. The database file is created on first run, and migrations are applied automatically on every start.
 
+Prefer containers? See [Docker](#docker) below.
+
 Then:
 
 1. **帳戶 → 新增帳戶**: add one account per bank account, investment, loan or credit card.
 2. **快照 → 新增快照**: enter this month's balances.
 3. Check the snapshot view and the **趨勢** (trends) page.
+
+## Docker
+
+The repository includes a `Dockerfile` (multi-stage, runs as a non-root user) and a `compose.yaml`:
+
+```bash
+git clone https://github.com/vup4m3/asset-tracker.git
+cd asset-tracker
+docker compose up -d
+```
+
+Open <http://127.0.0.1:3000>.
+
+- **Where the data lives**: the database and the automatic pre-import backups are stored in the `asset-data` volume, mounted at `/data`.
+- **Reaching it from the LAN**: by default the port is published on `127.0.0.1` only. To reach it from other devices, change `ports` in `compose.yaml` to your server's LAN address, for example `"192.168.1.10:3000:3000"`.
+- **Updating**:
+
+  ```bash
+  git pull
+  docker compose up -d --build
+  ```
+
+  Migrations are applied automatically on start.
+- **Backing up the volume**:
+
+  ```bash
+  docker compose cp asset-tracker:/data/asset.db ./asset.db
+  ```
+
+  You can also use the JSON export on the **資料** page.
+
+Without compose:
+
+```bash
+docker build -t asset-tracker .
+docker run -d --name asset-tracker --restart unless-stopped \
+  -p 127.0.0.1:3000:3000 -v asset-data:/data asset-tracker
+```
+
+Inside the container the app listens on `0.0.0.0:3000`. The address it is reachable on from outside is decided by the `-p` / `ports` mapping.
+If you put a reverse proxy in front of it, the proxy must pass the original `Host` header through. Otherwise form submissions are rejected by the cross-site check.
 
 ## Configuration
 
@@ -92,6 +135,8 @@ When you import a backup, the app first writes the current data to `<db file>.ba
 > Never expose it directly to the internet.
 
 The only built-in protection is against cross-site requests: a non-GET request whose `Origin` doesn't match `Host` is rejected.
+
+The app shuts down cleanly on `SIGTERM` (for example `docker stop` or `systemctl stop`): it finishes the requests in progress, then exits.
 
 Example systemd unit, assuming the binary is at `/usr/local/bin/asset-tracker` and runs as a dedicated `asset-tracker` user:
 

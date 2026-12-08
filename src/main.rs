@@ -12,6 +12,40 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let listener = tokio::net::TcpListener::bind(config.listen_addr).await?;
     tracing::info!("listening on http://{}", config.listen_addr);
     let backup_prefix = sqlite_file_path(&config.database_url);
-    axum::serve(listener, app_with_backups(pool, backup_prefix)).await?;
+    axum::serve(listener, app_with_backups(pool.clone(), backup_prefix))
+        .with_graceful_shutdown(shutdown_signal())
+        .await?;
+    pool.close().await;
+    tracing::info!("stopped");
     Ok(())
+}
+
+/// Ctrl-C 或 SIGTERM（`docker stop`、systemd）：停止接受新連線，處理完進行中的請求後結束。
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        if let Err(e) = tokio::signal::ctrl_c().await {
+            tracing::warn!("無法監聽 Ctrl-C：{e}");
+            std::future::pending::<()>().await;
+        }
+    };
+    #[cfg(unix)]
+    let terminate = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut s) => {
+                s.recv().await;
+            }
+            Err(e) => {
+                tracing::warn!("無法監聽 SIGTERM：{e}");
+                std::future::pending::<()>().await;
+            }
+        }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        () = ctrl_c => {},
+        () = terminate => {},
+    }
+    tracing::info!("收到停止訊號，正在關閉");
 }

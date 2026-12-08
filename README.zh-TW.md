@@ -60,11 +60,54 @@ DATABASE_URL=sqlite:asset.db ./target/release/asset-tracker
 
 打開 <http://127.0.0.1:3000>。資料庫檔案在第一次啟動時建立，每次啟動都會自動套用 migration。
 
+想用容器執行，請見下方 [Docker](#docker)。
+
 接著：
 
 1. **帳戶 → 新增帳戶**：每個活存、投資標的、貸款、信用卡各建一個帳戶。
 2. **快照 → 新增快照**：填入本月各帳戶的金額。
 3. 到快照檢視頁和「趨勢」頁看結果。
+
+## Docker
+
+repo 內附 `Dockerfile`（多階段建置，以非 root 使用者執行）與 `compose.yaml`：
+
+```bash
+git clone https://github.com/vup4m3/asset-tracker.git
+cd asset-tracker
+docker compose up -d
+```
+
+打開 <http://127.0.0.1:3000>。
+
+- **資料存放位置**：資料庫和匯入前的自動備份，都存在 `asset-data` volume（掛載在容器內的 `/data`）。
+- **讓區網內其他裝置連線**：預設只開放在 `127.0.0.1`。要讓其他裝置連線，把 `compose.yaml` 的 `ports` 改成伺服器的區網位址，例如 `"192.168.1.10:3000:3000"`。
+- **更新**：
+
+  ```bash
+  git pull
+  docker compose up -d --build
+  ```
+
+  啟動時會自動套用 migration。
+- **備份 volume 裡的資料**：
+
+  ```bash
+  docker compose cp asset-tracker:/data/asset.db ./asset.db
+  ```
+
+  也可以在「資料」頁匯出 JSON 備份。
+
+不用 compose 的話：
+
+```bash
+docker build -t asset-tracker .
+docker run -d --name asset-tracker --restart unless-stopped \
+  -p 127.0.0.1:3000:3000 -v asset-data:/data asset-tracker
+```
+
+容器內的程式監聽 `0.0.0.0:3000`，外部能從哪個位址連進來，由 `-p`／`ports` 的設定決定。
+如果前面加了反向代理，代理必須保留原本的 `Host` 標頭，否則表單送出時會被防跨站檢查擋下。
 
 ## 設定
 
@@ -91,6 +134,8 @@ DATABASE_URL=sqlite:asset.db ./target/release/asset-tracker
 > 不要直接開放到網際網路。
 
 內建的防護只有一項：防止跨站請求。非 GET 請求的 `Origin` 和 `Host` 不一致時會被拒絕。
+
+收到 `SIGTERM`（例如 `docker stop`、`systemctl stop`）時，程式會處理完進行中的請求再結束。
 
 systemd service 範例。假設執行檔放在 `/usr/local/bin/asset-tracker`，用專用的 `asset-tracker` 使用者執行：
 

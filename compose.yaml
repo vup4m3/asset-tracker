@@ -1,0 +1,16 @@
+# docker compose up -d
+# 沒有登入功能：ports 只綁定本機或區網位址，外部存取請走 VPN，不要開放到網際網路。
+services:
+  asset-tracker:
+    build: .
+    image: asset-tracker:latest
+    restart: unless-stopped
+    ports:
+      # 改成區網位址即可讓區網內其他裝置連線，例如 "192.168.1.10:3000:3000"
+      - "127.0.0.1:3000:3000"
+    volumes:
+      # 資料庫與匯入前的自動備份都在這裡
+      - asset-data:/data
+
+volumes:
+  asset-data:

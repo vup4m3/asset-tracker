@@ -1,0 +1,9 @@
+# 只送必要檔案進建置環境；資料庫、Excel、.env 等一律不進映像檔
+*
+!Cargo.toml
+!Cargo.lock
+!.sqlx/
+!migrations/
+!src/
+!templates/
+!static/
