@@ -71,23 +71,39 @@ Then:
 
 ## Docker
 
-The repository includes a `Dockerfile` (multi-stage, runs as a non-root user) and a `compose.yaml`:
+Each release publishes an image to GitHub Packages: `ghcr.io/vup4m3/asset-tracker`, linux/amd64.
+Image tags follow the release version: `0.1.0`, `0.1` and `latest`.
+
+Save this as `compose.yaml`, or use the one in the repository:
+
+```yaml
+services:
+  asset-tracker:
+    image: ghcr.io/vup4m3/asset-tracker:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - asset-data:/data
+
+volumes:
+  asset-data:
+```
 
 ```bash
-git clone https://github.com/vup4m3/asset-tracker.git
-cd asset-tracker
 docker compose up -d
 ```
 
 Open <http://127.0.0.1:3000>.
 
 - **Where the data lives**: the database and the automatic pre-import backups are stored in the `asset-data` volume, mounted at `/data`.
-- **Reaching it from the LAN**: by default the port is published on `127.0.0.1` only. To reach it from other devices, change `ports` in `compose.yaml` to your server's LAN address, for example `"192.168.1.10:3000:3000"`.
+- **Reaching it from the LAN**: by default the port is published on `127.0.0.1` only. To reach it from other devices, change `ports` to your server's LAN address, for example `"192.168.1.10:3000:3000"`.
+- **Pinning a version**: use a version tag such as `ghcr.io/vup4m3/asset-tracker:0.1.0` instead of `latest`.
 - **Updating**:
 
   ```bash
-  git pull
-  docker compose up -d --build
+  docker compose pull
+  docker compose up -d
   ```
 
   Migrations are applied automatically on start.
@@ -102,10 +118,17 @@ Open <http://127.0.0.1:3000>.
 Without compose:
 
 ```bash
-docker build -t asset-tracker .
 docker run -d --name asset-tracker --restart unless-stopped \
-  -p 127.0.0.1:3000:3000 -v asset-data:/data asset-tracker
+  -p 127.0.0.1:3000:3000 -v asset-data:/data ghcr.io/vup4m3/asset-tracker:latest
 ```
+
+**Building the image yourself**: the repository's `compose.yaml` also has `build: .`, so you can build from source with this command:
+
+```bash
+docker compose up -d --build
+```
+
+Or run `docker build -t asset-tracker .` directly. The image is multi-stage, runs as a non-root user, and builds with or without BuildKit.
 
 Inside the container the app listens on `0.0.0.0:3000`. The address it is reachable on from outside is decided by the `-p` / `ports` mapping.
 If you put a reverse proxy in front of it, the proxy must pass the original `Host` header through. Otherwise form submissions are rejected by the cross-site check.

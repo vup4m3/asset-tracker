@@ -70,23 +70,39 @@ DATABASE_URL=sqlite:asset.db ./target/release/asset-tracker
 
 ## Docker
 
-repo 內附 `Dockerfile`（多階段建置，以非 root 使用者執行）與 `compose.yaml`：
+每次發布新版本，都會把映像檔發布到 GitHub Packages：`ghcr.io/vup4m3/asset-tracker`（linux/amd64）。
+映像檔的 tag 跟著版本號：`0.1.0`、`0.1`、`latest`。
+
+把下面的內容存成 `compose.yaml`，或直接用 repo 裡的那份：
+
+```yaml
+services:
+  asset-tracker:
+    image: ghcr.io/vup4m3/asset-tracker:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - asset-data:/data
+
+volumes:
+  asset-data:
+```
 
 ```bash
-git clone https://github.com/vup4m3/asset-tracker.git
-cd asset-tracker
 docker compose up -d
 ```
 
 打開 <http://127.0.0.1:3000>。
 
 - **資料存放位置**：資料庫和匯入前的自動備份，都存在 `asset-data` volume（掛載在容器內的 `/data`）。
-- **讓區網內其他裝置連線**：預設只開放在 `127.0.0.1`。要讓其他裝置連線，把 `compose.yaml` 的 `ports` 改成伺服器的區網位址，例如 `"192.168.1.10:3000:3000"`。
+- **讓區網內其他裝置連線**：預設只開放在 `127.0.0.1`。要讓其他裝置連線，把 `ports` 改成伺服器的區網位址，例如 `"192.168.1.10:3000:3000"`。
+- **固定版本**：把 `latest` 換成版本 tag，例如 `ghcr.io/vup4m3/asset-tracker:0.1.0`。
 - **更新**：
 
   ```bash
-  git pull
-  docker compose up -d --build
+  docker compose pull
+  docker compose up -d
   ```
 
   啟動時會自動套用 migration。
@@ -101,10 +117,17 @@ docker compose up -d
 不用 compose 的話：
 
 ```bash
-docker build -t asset-tracker .
 docker run -d --name asset-tracker --restart unless-stopped \
-  -p 127.0.0.1:3000:3000 -v asset-data:/data asset-tracker
+  -p 127.0.0.1:3000:3000 -v asset-data:/data ghcr.io/vup4m3/asset-tracker:latest
 ```
+
+**自己建置映像檔**：repo 裡的 `compose.yaml` 也有 `build: .`，用下面的指令就會從原始碼建置：
+
+```bash
+docker compose up -d --build
+```
+
+也可以直接執行 `docker build -t asset-tracker .`。映像檔是多階段建置、以非 root 使用者執行，有沒有啟用 BuildKit 都能建。
 
 容器內的程式監聽 `0.0.0.0:3000`，外部能從哪個位址連進來，由 `-p`／`ports` 的設定決定。
 如果前面加了反向代理，代理必須保留原本的 `Host` 標頭，否則表單送出時會被防跨站檢查擋下。

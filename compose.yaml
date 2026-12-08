@@ -2,8 +2,9 @@
 # 沒有登入功能：ports 只綁定本機或區網位址，外部存取請走 VPN，不要開放到網際網路。
 services:
   asset-tracker:
+    # 預設使用 GitHub Packages 上發布的映像檔；想自己從原始碼建置：docker compose up -d --build
+    image: ghcr.io/vup4m3/asset-tracker:latest
     build: .
-    image: asset-tracker:latest
     restart: unless-stopped
     ports:
       # 改成區網位址即可讓區網內其他裝置連線，例如 "192.168.1.10:3000:3000"

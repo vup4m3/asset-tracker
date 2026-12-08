@@ -237,6 +237,7 @@ prices   (symbol, date, price)
 - 部署到 Proxmox LXC，以 systemd service 執行；或用 Docker（`Dockerfile` 多階段建置、非 root、`SQLX_OFFLINE=true`；
   `compose.yaml` 的 volume 掛在 `/data`，ports 預設只綁 `127.0.0.1`）。Dockerfile 不用 BuildKit 專屬語法，舊版建置器也能建
 - 收到 SIGTERM／Ctrl-C 時 graceful shutdown（`docker stop` 不必等逾時）
-- 版本：`Cargo.toml` 的 version，tag 為 `vX.Y.Z`，在 GitHub 發 release
+- 版本：`Cargo.toml` 的 version，tag 為 `vX.Y.Z`，在 GitHub 發 release；推送 tag 時 `.github/workflows/release.yml`
+  自動建置並發布映像檔到 `ghcr.io/vup4m3/asset-tracker`（`X.Y.Z`、`X.Y`、`latest`，linux/amd64）；也可手動執行替既有 tag 補建
 - 只綁定區網位址；外部存取走 VPN（Tailscale / WireGuard），不直接對公網開 port
 - 備份只需複製 `.db` 檔；或在 `/data` 匯出完整備份（JSON）
