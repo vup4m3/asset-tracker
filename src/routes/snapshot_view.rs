@@ -7,8 +7,8 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 
-use super::render;
 use super::snapshots::load;
+use super::{render, Amount};
 use crate::db;
 use crate::db::snapshots::Snapshot;
 use crate::domain::account::{Account, Category, Kind};
@@ -19,21 +19,6 @@ use crate::domain::snapshot;
 use crate::domain::summary::Summary;
 use crate::error::AppError;
 use crate::AppState;
-
-/// 顯示用金額。
-struct Amount {
-    text: String,
-    negative: bool,
-}
-
-impl From<i64> for Amount {
-    fn from(v: i64) -> Self {
-        Self {
-            text: format_amount(v),
-            negative: v < 0,
-        }
-    }
-}
 
 struct Row {
     name: String,

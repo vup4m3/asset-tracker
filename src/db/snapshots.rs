@@ -166,3 +166,26 @@ pub async fn categorized_entries(
         })
         .collect()
 }
+
+/// 所有快照的金額（月份, 分類以帳戶目前的分類為準, 金額）；彙總在 `domain::trend`。
+pub async fn all_categorized_entries(
+    pool: &SqlitePool,
+) -> Result<Vec<(Month, Category, i64)>, sqlx::Error> {
+    let rows = sqlx::query!(
+        "SELECT s.date, a.category, e.amount
+         FROM snapshot_entries e
+         JOIN snapshots s ON s.id = e.snapshot_id
+         JOIN accounts a ON a.id = e.account_id"
+    )
+    .fetch_all(pool)
+    .await?;
+    rows.into_iter()
+        .map(|r| {
+            let month = Month::from_date(&r.date)
+                .ok_or_else(|| sqlx::Error::Decode(format!("日期不合法：{}", r.date).into()))?;
+            let category = Category::parse(&r.category)
+                .ok_or_else(|| sqlx::Error::Decode(format!("分類不合法：{}", r.category).into()))?;
+            Ok((month, category, r.amount))
+        })
+        .collect()
+}

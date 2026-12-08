@@ -45,6 +45,67 @@
         },
       });
     },
+
+    // 趨勢：每條線對應表頭有 data-series 的一欄；沒有快照的月份為 null，折線斷開。
+    line(canvas) {
+      const table = document.getElementById(canvas.dataset.table);
+      const rows = rowsOf(canvas);
+      const headers = [...table.querySelectorAll("thead th")];
+      const surface = css("--surface");
+      const datasets = headers
+        .map((th, col) => ({ th, col }))
+        .filter(({ th }) => th.dataset.series)
+        .map(({ th, col }) => {
+          const color = css(`--series-${th.dataset.series}`);
+          const cells = rows.map((r) => (r.cells.length > col ? r.cells[col] : null));
+          const usable = (c) => c && c.dataset.value !== undefined;
+          return {
+            label: th.dataset.label,
+            data: cells.map((c) => (usable(c) ? Number(c.dataset.value) : null)),
+            texts: cells.map((c) => (usable(c) ? c.textContent.trim() : "")),
+            borderColor: color,
+            backgroundColor: color,
+            borderWidth: 2,
+            borderJoinStyle: "round",
+            borderCapStyle: "round",
+            pointRadius: 4,
+            pointHoverRadius: 6,
+            pointBorderColor: surface,
+            pointBorderWidth: 2,
+            spanGaps: false,
+          };
+        });
+      const thousands = new Intl.NumberFormat("en-US");
+      return new Chart(canvas, {
+        type: "line",
+        data: { labels: rows.map((r) => r.dataset.month), datasets },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          animation: false,
+          interaction: { mode: "index", intersect: false },
+          scales: {
+            x: { grid: { display: false } },
+            y: {
+              beginAtZero: true,
+              ticks: { callback: (v) => thousands.format(v) },
+              grid: { color: css("--border") },
+              border: { display: false },
+            },
+          },
+          plugins: {
+            // 圖例在 HTML（.chart-legend），與表格欄位的線段標記一致
+            legend: { display: false },
+            tooltip: {
+              filter: (item) => item.raw !== null,
+              callbacks: {
+                label: (ctx) => `${ctx.dataset.label}：${ctx.dataset.texts[ctx.dataIndex]}`,
+              },
+            },
+          },
+        },
+      });
+    },
   };
 
   let charts = [];

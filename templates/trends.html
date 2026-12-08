@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block nav_trends %}aria-current="page"{% endblock %}
+{% block title %}趨勢｜資產追蹤{% endblock %}
+{% block scripts %}
+<script src="/static/chart.umd.min.js" defer></script>
+<script src="/static/charts.js" defer></script>
+{% endblock %}
+{% block content %}
+<h1>趨勢</h1>
+
+{% if snapshots == 0 %}
+<p class="empty">尚無快照。<a href="/snapshots/new">新增快照</a>後就能看到趨勢。</p>
+{% else %}
+
+<section class="card">
+  <h2>淨資產、資產合計、債務合計</h2>
+  {% if snapshots >= 2 %}
+  <ul class="chart-legend" aria-hidden="true">
+    <li><span class="line-key s1"></span>淨資產</li>
+    <li><span class="line-key s3"></span>資產合計</li>
+    <li><span class="line-key s2"></span>債務合計</li>
+  </ul>
+  <div class="chart chart-line">
+    <canvas data-chart="line" data-table="trend-table" role="img"
+            aria-label="淨資產、資產合計、債務合計的逐月折線圖，數值見下方表格"></canvas>
+  </div>
+  <p class="hint">沒有快照的月份，折線在該處斷開。</p>
+  {% else %}
+  <p class="hint">至少要有兩張快照才能畫出趨勢。</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>逐月數值</h2>
+  <div class="table-scroll">
+  <table class="accounts trend-table" id="trend-table">
+    <thead>
+      <tr>
+        <th>月份</th>
+        <th class="num" data-series="1" data-label="淨資產"><span class="line-key s1" aria-hidden="true"></span>淨資產</th>
+        <th class="num" data-series="3" data-label="資產合計"><span class="line-key s3" aria-hidden="true"></span>資產合計</th>
+        <th class="num" data-series="2" data-label="債務合計"><span class="line-key s2" aria-hidden="true"></span>債務合計</th>
+        <th class="num">負債比</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in rows %}
+      {% if let Some(v) = r.values %}
+      <tr data-value data-month="{{ r.month }}">
+        <td><a href="/snapshots/{{ r.month }}">{{ r.month }}</a></td>
+        <td class="num{% if v.net_worth.amount.negative %} negative{% endif %}" data-value="{{ v.net_worth.value }}">{{ v.net_worth.amount.text }}</td>
+        <td class="num{% if v.assets.amount.negative %} negative{% endif %}" data-value="{{ v.assets.value }}">{{ v.assets.amount.text }}</td>
+        <td class="num{% if v.liabilities.amount.negative %} negative{% endif %}" data-value="{{ v.liabilities.value }}">{{ v.liabilities.amount.text }}</td>
+        <td class="num">{{ v.debt_ratio }}</td>
+      </tr>
+      {% else %}
+      <tr data-value data-month="{{ r.month }}" class="no-snapshot">
+        <td>{{ r.month }}</td>
+        <td colspan="4" class="hint">沒有快照</td>
+      </tr>
+      {% endif %}
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

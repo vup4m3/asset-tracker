@@ -6,6 +6,7 @@ mod csrf;
 mod data;
 mod snapshot_view;
 mod snapshots;
+mod trends;
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -44,6 +45,7 @@ pub fn router() -> Router<AppState> {
         )
         .route("/snapshots/{month}/edit", get(snapshots::edit_form))
         .route("/snapshots/{month}/delete", post(snapshots::delete))
+        .route("/trends", get(trends::page))
         .route("/data", get(data::page))
         .route("/data/export.json", get(data::export_json))
         .route("/data/export.csv", get(data::export_csv))
@@ -64,6 +66,21 @@ fn unix_now() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0)
+}
+
+/// 顯示用金額（千分位，負數另加樣式）。
+struct Amount {
+    text: String,
+    negative: bool,
+}
+
+impl From<i64> for Amount {
+    fn from(v: i64) -> Self {
+        Self {
+            text: crate::domain::money::format_amount(v),
+            negative: v < 0,
+        }
+    }
 }
 
 /// 台北時間的本月。

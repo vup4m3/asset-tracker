@@ -10,3 +10,4 @@ pub mod month;
 pub mod snapshot;
 pub mod summary;
 pub mod time;
+pub mod trend;

@@ -743,6 +743,58 @@ table.legend tbody tr:last-child td {
   vertical-align: -0.05rem;
 }
 
+.chart-line {
+  height: 20rem;
+}
+
+.line-key {
+  display: inline-block;
+  width: 1rem;
+  height: 2px;
+  border-radius: 1px;
+  margin-right: 0.4rem;
+  vertical-align: middle;
+}
+
+.line-key.s1 {
+  background: var(--series-1);
+}
+
+.line-key.s2 {
+  background: var(--series-2);
+}
+
+.line-key.s3 {
+  background: var(--series-3);
+}
+
+.chart-legend {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  font-size: 0.9rem;
+}
+
+.chart-legend .line-key {
+  height: 3px;
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+table.trend-table td,
+table.trend-table th {
+  white-space: nowrap;
+}
+
+tr.no-snapshot td {
+  color: var(--muted);
+}
+
 .swatch.s1 {
   background: var(--series-1);
 }
