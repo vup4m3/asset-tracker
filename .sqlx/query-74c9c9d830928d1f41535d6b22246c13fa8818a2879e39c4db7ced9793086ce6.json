@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "UPDATE snapshots SET note = ? WHERE id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": []
+  },
+  "hash": "74c9c9d830928d1f41535d6b22246c13fa8818a2879e39c4db7ced9793086ce6"
+}

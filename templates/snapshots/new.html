@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}新增快照｜資產追蹤{% endblock %}
+{% block content %}
+<h1>新增快照</h1>
+<form method="post" action="/snapshots" class="snapshot-form">
+  <label class="month">
+    月份
+    <input type="month" name="month" value="{{ month_value }}" max="{{ max_month }}" required
+           hx-get="/snapshots/new" hx-trigger="change" hx-target="#snapshot-fields" hx-swap="outerHTML">
+  </label>
+  {% include "partials/snapshot_fields.html" %}
+</form>
+{% endblock %}

@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}帳戶｜資產追蹤{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>帳戶</h1>
+  <a class="button" href="/accounts/new">新增帳戶</a>
+</div>
+
+{% for section in sections %}
+<h2>{{ section.label }}</h2>
+{% for group in section.groups %}
+{% include "partials/account_group.html" %}
+{% endfor %}
+{% endfor %}
+
+{% if !closed.is_empty() %}
+<h2>已封存</h2>
+<table class="accounts">
+  <thead>
+    <tr><th>名稱</th><th>分類</th><th>開立月份</th><th>封存月份</th><th></th></tr>
+  </thead>
+  <tbody>
+    {% for a in closed %}
+    <tr>
+      <td>{{ a.name }}</td>
+      <td>{{ a.category }}</td>
+      <td>{{ a.opened }}</td>
+      <td>{{ a.closed }}</td>
+      <td><a href="/accounts/{{ a.id }}/edit">編輯</a></td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,51 @@
+<div id="snapshot-fields">
+  {% if let Some(notice) = fields.notice %}
+  <p class="notice">
+    {{ notice }}
+    {% if let Some(link) = fields.existing_link %}<a href="{{ link }}">前往編輯</a>{% endif %}
+  </p>
+  {% else %}
+  <p class="hint">
+    {% if let Some(r) = fields.reference %}參考：{{ r }}{% else %}無上月快照{% endif %}
+  </p>
+  {% if let Some(e) = fields.errors.get("form") %}<p class="error">{{ e }}</p>{% endif %}
+
+  {% for g in fields.groups %}
+  <h3>{{ g.label }}</h3>
+  <table class="entries">
+    <tbody>
+      {% for r in g.rows %}
+      <tr>
+        <th scope="row">
+          <label for="{{ r.field }}">{{ r.name }}</label>
+          {% if r.unfilled %}<span class="badge">未填</span>{% endif %}
+        </th>
+        <td class="input">
+          <input id="{{ r.field }}" name="{{ r.field }}" value="{{ r.value }}"
+                 inputmode="numeric" autocomplete="off" {% if fields.require_all %}required{% endif %}>
+          {% if let Some(e) = r.error %}<span class="error">{{ e }}</span>{% endif %}
+        </td>
+        <td class="num reference">{% if let Some(v) = r.reference %}{{ v }}{% else %}—{% endif %}</td>
+        <td>
+          {% if let Some(v) = r.reference %}
+          <button type="button" data-carry="{{ v }}" data-target="{{ r.field }}">沿用上月</button>
+          {% endif %}
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endfor %}
+
+  <label class="note">
+    備註（選填）
+    <textarea name="note" maxlength="200" rows="2">{{ fields.note }}</textarea>
+    {% if let Some(e) = fields.errors.get("note") %}<span class="error">{{ e }}</span>{% endif %}
+  </label>
+
+  <div class="actions">
+    <button type="submit">儲存</button>
+    <a href="{{ fields.cancel }}">取消</a>
+  </div>
+  {% endif %}
+</div>

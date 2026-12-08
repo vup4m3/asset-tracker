@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO accounts (name, kind, category, institution, sort_order, created_at)\n         VALUES (?1, ?2, ?3, ?4,\n                 (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM accounts WHERE category = ?3),\n                 ?5)\n         RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "name": "id",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3cca08ce867aff273342304f1ae7741577a13e3361e15531cb9bd583da1ca603"
+}

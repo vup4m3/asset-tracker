@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO snapshot_entries (snapshot_id, account_id, amount) VALUES (?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "fa15e6d0e580cbc9eaf125fdadbba87b1fdcd1a43da6caf099510b71a389aa00"
+}

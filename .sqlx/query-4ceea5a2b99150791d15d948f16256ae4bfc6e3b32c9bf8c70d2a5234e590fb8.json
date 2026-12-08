@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT MAX(date) AS \"date?: String\" FROM snapshots",
+  "describe": {
+    "columns": [
+      {
+        "name": "date?: String",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "4ceea5a2b99150791d15d948f16256ae4bfc6e3b32c9bf8c70d2a5234e590fb8"
+}

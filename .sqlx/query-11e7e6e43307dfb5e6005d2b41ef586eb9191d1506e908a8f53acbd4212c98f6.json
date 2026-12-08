@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT DISTINCT institution AS \"institution!\" FROM accounts\n           WHERE institution IS NOT NULL ORDER BY institution",
+  "describe": {
+    "columns": [
+      {
+        "name": "institution!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "institution"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "11e7e6e43307dfb5e6005d2b41ef586eb9191d1506e908a8f53acbd4212c98f6"
+}

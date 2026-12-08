@@ -1,0 +1,8 @@
+/target
+.env
+/dev.db*
+__pycache__/
+
+# 真實財務資料不進版控（虛構範例除外）
+*.xlsx
+!tests/fixtures/2026.xlsx

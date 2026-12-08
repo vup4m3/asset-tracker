@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}編輯快照 {{ month }}｜資產追蹤{% endblock %}
+{% block content %}
+<h1>編輯快照 {{ month }}</h1>
+<form method="post" action="/snapshots/{{ month }}" class="snapshot-form">
+  <p class="hint">留空的欄位為「未填」，不計入合計；清空已有金額即刪除該筆金額。</p>
+  {% include "partials/snapshot_fields.html" %}
+</form>
+
+<hr>
+<section>
+  <h2>刪除快照</h2>
+  <form method="post" action="/snapshots/{{ month }}/delete" class="form">
+    <p class="hint">刪除後，此快照的所有金額會一併刪除，無法復原。</p>
+    <label class="inline"><input type="checkbox" required> 我確定要刪除 {{ month }} 的快照</label>
+    <div class="actions"><button type="submit" class="danger">刪除</button></div>
+  </form>
+</section>
+{% endblock %}

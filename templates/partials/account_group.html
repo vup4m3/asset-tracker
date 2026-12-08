@@ -1,0 +1,32 @@
+<section class="account-group" id="group-{{ group.code }}">
+  <h3>{{ group.label }}</h3>
+  {% if group.accounts.is_empty() %}
+  <p class="empty">（無）</p>
+  {% else %}
+  <table class="accounts">
+    <thead>
+      <tr><th>名稱</th><th>機構</th><th>開立月份</th><th>排序</th><th></th></tr>
+    </thead>
+    <tbody>
+      {% for a in group.accounts %}
+      <tr>
+        <td>{{ a.name }}</td>
+        <td>{{ a.institution }}</td>
+        <td>{{ a.opened }}</td>
+        <td class="order">
+          <button type="button" aria-label="上移 {{ a.name }}"
+                  hx-post="/accounts/{{ a.id }}/move?dir=up"
+                  hx-target="#group-{{ group.code }}" hx-swap="outerHTML"
+                  {% if a.first %}disabled{% endif %}>↑</button>
+          <button type="button" aria-label="下移 {{ a.name }}"
+                  hx-post="/accounts/{{ a.id }}/move?dir=down"
+                  hx-target="#group-{{ group.code }}" hx-swap="outerHTML"
+                  {% if a.last %}disabled{% endif %}>↓</button>
+        </td>
+        <td><a href="/accounts/{{ a.id }}/edit">編輯</a></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</section>

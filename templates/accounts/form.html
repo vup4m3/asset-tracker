@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}{{ title }}｜資產追蹤{% endblock %}
+{% block content %}
+<h1>{{ title }}</h1>
+
+<form method="post" action="{{ action }}" class="form">
+  <label>
+    名稱
+    <input name="name" value="{{ form.name }}" required maxlength="50" autofocus>
+    {% if let Some(e) = errors.get("name") %}<span class="error">{{ e }}</span>{% endif %}
+  </label>
+
+  {% if let Some(kind) = kind_label %}
+  <p class="field">種類：{{ kind }}（建立後不可變更）</p>
+  {% endif %}
+
+  <label>
+    分類
+    <select name="category" required>
+      <option value="">請選擇</option>
+      {% for g in groups %}
+      <optgroup label="{{ g.label }}">
+        {% for o in g.options %}
+        <option value="{{ o.code }}" {% if o.selected %}selected{% endif %}>{{ o.label }}</option>
+        {% endfor %}
+      </optgroup>
+      {% endfor %}
+    </select>
+    {% if let Some(e) = errors.get("category") %}<span class="error">{{ e }}</span>{% endif %}
+    {% if actions.is_some() %}<span class="hint">變更分類會改變所有歷史快照的分類合計</span>{% endif %}
+  </label>
+
+  <label>
+    機構（選填）
+    <input name="institution" value="{{ form.institution }}" maxlength="50" list="institutions">
+    <datalist id="institutions">
+      {% for i in institutions %}<option value="{{ i }}">{% endfor %}
+    </datalist>
+    {% if let Some(e) = errors.get("institution") %}<span class="error">{{ e }}</span>{% endif %}
+  </label>
+
+  <label>
+    開立月份
+    <input type="month" name="opened" value="{{ form.opened }}" required>
+    {% if let Some(e) = errors.get("opened") %}<span class="error">{{ e }}</span>{% endif %}
+  </label>
+
+  <div class="actions">
+    <button type="submit">儲存</button>
+    <a href="/accounts">取消</a>
+  </div>
+</form>
+
+{% if let Some(act) = actions %}
+<hr>
+{% if let Some(closed) = act.closed %}
+<section>
+  <h2>已封存</h2>
+  <p>封存月份：{{ closed }}</p>
+  {% if let Some(reason) = act.reopen_blocked %}
+  <p class="hint">{{ reason }}</p>
+  {% else %}
+  <form method="post" action="/accounts/{{ act.id }}/reopen">
+    <p class="hint">取消封存只用來撤銷誤封存。</p>
+    <button type="submit">取消封存</button>
+  </form>
+  {% endif %}
+</section>
+{% else %}
+<section>
+  <h2>封存</h2>
+  <form method="post" action="/accounts/{{ act.id }}/close" class="form">
+    <label>
+      封存月份（第一個不再出現的月份）
+      <input type="month" name="closed" value="{{ act.close_value }}" required>
+      {% if let Some(e) = act.close_error %}<span class="error">{{ e }}</span>{% endif %}
+    </label>
+    <div class="actions"><button type="submit">封存</button></div>
+  </form>
+</section>
+{% endif %}
+
+<section>
+  <h2>刪除</h2>
+  {% if act.entry_count == 0 %}
+  <form method="post" action="/accounts/{{ act.id }}/delete" class="form">
+    <p class="hint">此帳戶沒有任何快照金額，可以刪除（例如建錯或建重）。</p>
+    <label class="inline"><input type="checkbox" required> 我確定要刪除這個帳戶</label>
+    <div class="actions"><button type="submit" class="danger">刪除</button></div>
+  </form>
+  {% else %}
+  <p class="hint">此帳戶已有 {{ act.entry_count }} 筆快照金額，只能封存，不能刪除。</p>
+  {% endif %}
+</section>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,357 @@
+:root {
+  font-family: system-ui, "Noto Sans TC", sans-serif;
+  color: #1f2328;
+  background: #fff;
+  --muted: #59636e;
+  --border: #d1d9e0;
+  --danger: #cf222e;
+}
+
+body {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: 1rem;
+}
+
+header {
+  display: flex;
+  gap: 1.5rem;
+  align-items: baseline;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 0.5rem;
+}
+
+header a {
+  color: inherit;
+  text-decoration: none;
+}
+
+header .brand {
+  font-weight: 600;
+}
+
+nav {
+  display: flex;
+  gap: 1rem;
+}
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.button,
+button {
+  font: inherit;
+  padding: 0.3rem 0.8rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #f6f8fa;
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+button.danger {
+  color: var(--danger);
+}
+
+table.accounts {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 1rem;
+}
+
+table.accounts th,
+table.accounts td {
+  text-align: left;
+  padding: 0.35rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+}
+
+td.order {
+  white-space: nowrap;
+}
+
+td.order button {
+  padding: 0 0.5rem;
+}
+
+.empty,
+.hint {
+  color: var(--muted);
+}
+
+.form {
+  display: grid;
+  gap: 0.9rem;
+  max-width: 28rem;
+}
+
+.form label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.form label.inline {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.form input,
+.form select {
+  font: inherit;
+  padding: 0.3rem;
+}
+
+.error {
+  color: var(--danger);
+}
+
+.actions {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+}
+
+.snapshot-form {
+  display: grid;
+  gap: 0.75rem;
+  max-width: 40rem;
+}
+
+.snapshot-form label.month,
+.snapshot-form label.note {
+  display: grid;
+  gap: 0.25rem;
+  max-width: 28rem;
+}
+
+.snapshot-form h3 {
+  margin: 0.75rem 0 0;
+}
+
+table.entries {
+  width: 100%;
+  border-collapse: collapse;
+  /* 各分類各自一張表，固定欄寬才能上下對齊 */
+  table-layout: fixed;
+}
+
+table.entries th {
+  width: 40%;
+}
+
+table.entries td.input {
+  width: 10rem;
+}
+
+table.entries td.reference {
+  width: 7rem;
+  text-align: right;
+  padding-right: 1rem;
+}
+
+table.entries td:last-child {
+  width: 6.5rem;
+}
+
+table.entries th,
+table.entries td {
+  padding: 0.3rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: middle;
+}
+
+table.entries th {
+  font-weight: normal;
+}
+
+table.entries td.input input {
+  font: inherit;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.3rem;
+  text-align: right;
+}
+
+.num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+td.reference {
+  color: var(--muted);
+}
+
+.badge {
+  font-size: 0.8em;
+  padding: 0 0.4rem;
+  border-radius: 4px;
+  background: #fff8c5;
+  color: #6c5300;
+}
+
+.notice {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #f6f8fa;
+}
+
+textarea {
+  font: inherit;
+  padding: 0.3rem;
+}
+
+/* ---------- 快照檢視頁 ---------- */
+
+.snapshot-layout {
+  display: grid;
+  grid-template-columns: 9rem 1fr;
+  gap: 1.5rem;
+  margin-top: 1rem;
+}
+
+.month-list ul {
+  list-style: none;
+  padding: 0;
+  margin: 0.75rem 0 0;
+}
+
+.month-list li a {
+  display: block;
+  padding: 0.25rem 0.5rem;
+  border-radius: 6px;
+  color: inherit;
+  text-decoration: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.month-list li a[aria-current="page"] {
+  background: #ddf4ff;
+  font-weight: 600;
+}
+
+.snapshot-main h1 {
+  margin-top: 0;
+}
+
+.pager {
+  display: flex;
+  gap: 1rem;
+  white-space: nowrap;
+}
+
+.month-list .button,
+.month-list li a {
+  white-space: nowrap;
+}
+
+.snapshot-note {
+  color: var(--muted);
+}
+
+.sheet {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.sheet h2 {
+  font-size: 1.1rem;
+  margin: 0 0 0.5rem;
+}
+
+table.sheet-block {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 1rem;
+}
+
+table.sheet-block th,
+table.sheet-block td {
+  padding: 0.3rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+}
+
+table.sheet-block thead th {
+  background: #f6f8fa;
+}
+
+table.sheet-block tfoot th,
+table.sheet-block tfoot td {
+  font-weight: 600;
+  border-top: 2px solid var(--border);
+}
+
+table.sheet-block td.num {
+  text-align: right;
+}
+
+.negative {
+  color: var(--danger);
+}
+
+.totals {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 0.75rem;
+  margin: 1rem 0 0;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #f6f8fa;
+}
+
+.totals dt {
+  color: var(--muted);
+  font-size: 0.9em;
+}
+
+.totals dd {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  text-align: left;
+}
+
+@media (max-width: 40rem) {
+  .snapshot-layout,
+  .sheet {
+    grid-template-columns: 1fr;
+  }
+
+  .month-list {
+    display: flex;
+    gap: 0.75rem;
+    align-items: center;
+    overflow-x: auto;
+  }
+
+  .month-list ul {
+    display: flex;
+    gap: 0.25rem;
+    margin: 0;
+  }
+
+  .totals {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .snapshot-main h1 {
+    font-size: 1.5rem;
+  }
+}

@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}{% if let Some(v) = view %}{{ v.month }} 快照｜{% endif %}資產追蹤{% endblock %}
+{% block content %}
+<div class="snapshot-layout">
+  <aside class="month-list">
+    <a class="button" href="/snapshots/new">新增快照</a>
+    {% if !months.is_empty() %}
+    <ul>
+      {% for m in months %}
+      <li><a href="/snapshots/{{ m.month }}" {% if m.current %}aria-current="page"{% endif %}>{{ m.month }}</a></li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+  </aside>
+
+  <div class="snapshot-main">
+    {% if let Some(v) = view %}
+    <div class="page-head">
+      <h1>{{ v.month }} 快照</h1>
+      <nav class="pager">
+        {% if let Some(p) = v.prev %}<a href="/snapshots/{{ p }}" rel="prev">‹ {{ p }}</a>{% endif %}
+        <a href="/snapshots/{{ v.month }}/edit">編輯</a>
+        {% if let Some(n) = v.next %}<a href="/snapshots/{{ n }}" rel="next">{{ n }} ›</a>{% endif %}
+      </nav>
+    </div>
+
+    {% if let Some(note) = v.note %}<p class="snapshot-note">備註：{{ note }}</p>{% endif %}
+
+    {% if v.unfilled > 0 %}
+    <p class="notice">
+      此快照有 {{ v.unfilled }} 個帳戶未填，合計不含這些帳戶。
+      <a href="/snapshots/{{ v.month }}/edit">前往編輯</a>
+    </p>
+    {% endif %}
+
+    <div class="sheet">
+      {% for side in v.sides %}
+      <section class="side">
+        <h2>{{ side.label }}</h2>
+        {% if side.blocks.is_empty() %}<p class="empty">（無）</p>{% endif %}
+        {% for b in side.blocks %}
+        <table class="sheet-block">
+          <thead><tr><th colspan="2">{{ b.label }}</th></tr></thead>
+          <tbody>
+            {% for r in b.rows %}
+            <tr>
+              <td>{{ r.name }}</td>
+              {% if let Some(a) = r.amount %}
+              <td class="num{% if a.negative %} negative{% endif %}">{{ a.text }}</td>
+              {% else %}
+              <td class="num"><span class="badge">未填</span></td>
+              {% endif %}
+            </tr>
+            {% endfor %}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row">{{ b.label }}合計</th>
+              <td class="num{% if b.subtotal.negative %} negative{% endif %}">{{ b.subtotal.text }}</td>
+            </tr>
+          </tfoot>
+        </table>
+        {% endfor %}
+      </section>
+      {% endfor %}
+    </div>
+
+    <dl class="totals">
+      <div><dt>資產合計</dt><dd class="num{% if v.assets.negative %} negative{% endif %}">{{ v.assets.text }}</dd></div>
+      <div><dt>債務合計</dt><dd class="num{% if v.liabilities.negative %} negative{% endif %}">{{ v.liabilities.text }}</dd></div>
+      <div><dt>淨資產</dt><dd class="num{% if v.net_worth.negative %} negative{% endif %}">{{ v.net_worth.text }}</dd></div>
+      <div><dt>負債比</dt><dd class="num">{{ v.debt_ratio }}</dd></div>
+    </dl>
+    {% else %}
+    <h1>資產追蹤</h1>
+    <p>尚無快照。開始使用：</p>
+    <ol>
+      <li><a href="/accounts/new">新增帳戶</a>：每個活存、投資標的、貸款、信用卡各建一個。</li>
+      <li><a href="/snapshots/new">新增快照</a>：填入本月各帳戶的金額。</li>
+    </ol>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

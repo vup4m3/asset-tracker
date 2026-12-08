@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM snapshot_entries WHERE snapshot_id = ?",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": []
+  },
+  "hash": "2273bf51c3aa766a4032868063fbcf0147096daa255fac2dfd3eda7072f46ee0"
+}
