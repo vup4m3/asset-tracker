@@ -1,0 +1,7 @@
+{%- match m -%}
+{%- when MarketCell::Button with { target, value, detail } -%}
+<button type="button" data-carry="{{ value }}" data-target="{{ target }}">填入市值 {{ value }}</button>
+<span class="hint">{{ detail }}</span>
+{%- when MarketCell::Hint(text) -%}
+<span class="hint">{{ text }}</span>
+{%- endmatch -%}

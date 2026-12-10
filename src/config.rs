@@ -8,6 +8,8 @@ const DEFAULT_LISTEN_ADDR: &str = "127.0.0.1:3000";
 pub struct Config {
     pub database_url: String,
     pub listen_addr: SocketAddr,
+    /// 是否每天抓收盤價；`PRICE_FETCH=off` 關閉（不能連外網的部署）
+    pub price_fetch: bool,
 }
 
 impl Config {
@@ -18,10 +20,22 @@ impl Config {
             .unwrap_or_else(|_| DEFAULT_LISTEN_ADDR.to_string())
             .parse()
             .map_err(|e| format!("LISTEN_ADDR 格式錯誤：{e}"))?;
+        let price_fetch = parse_switch(std::env::var("PRICE_FETCH").ok().as_deref())
+            .map_err(|v| format!("PRICE_FETCH 只能是 on 或 off，收到「{v}」"))?;
         Ok(Self {
             database_url,
             listen_addr,
+            price_fetch,
         })
+    }
+}
+
+/// 開關型環境變數：未設定為開；`on`／`off`（也接受 true/false、1/0，不分大小寫）。
+fn parse_switch(raw: Option<&str>) -> Result<bool, String> {
+    match raw.map(|v| v.trim().to_ascii_lowercase()).as_deref() {
+        None | Some("" | "on" | "true" | "1") => Ok(true),
+        Some("off" | "false" | "0") => Ok(false),
+        Some(_) => Err(raw.unwrap_or_default().to_string()),
     }
 }
 
@@ -37,6 +51,15 @@ pub fn sqlite_file_path(url: &str) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parses_switch() {
+        assert_eq!(parse_switch(None), Ok(true));
+        assert_eq!(parse_switch(Some("on")), Ok(true));
+        assert_eq!(parse_switch(Some(" OFF ")), Ok(false));
+        assert_eq!(parse_switch(Some("0")), Ok(false));
+        assert!(parse_switch(Some("maybe")).is_err());
+    }
 
     #[test]
     fn extracts_sqlite_file_path() {

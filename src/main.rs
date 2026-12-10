@@ -1,5 +1,5 @@
 use asset_tracker::config::{sqlite_file_path, Config};
-use asset_tracker::{app_with_backups, db};
+use asset_tracker::{app_with_state, db, prices, AppState};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -11,8 +11,17 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let listener = tokio::net::TcpListener::bind(config.listen_addr).await?;
     tracing::info!("listening on http://{}", config.listen_addr);
-    let backup_prefix = sqlite_file_path(&config.database_url);
-    axum::serve(listener, app_with_backups(pool.clone(), backup_prefix))
+    if config.price_fetch {
+        prices::spawn(pool.clone());
+    } else {
+        tracing::info!("PRICE_FETCH=off：不抓收盤價");
+    }
+    let state = AppState {
+        pool: pool.clone(),
+        backup_prefix: sqlite_file_path(&config.database_url),
+        price_fetch: config.price_fetch,
+    };
+    axum::serve(listener, app_with_state(state))
         .with_graceful_shutdown(shutdown_signal())
         .await?;
     pool.close().await;

@@ -2,6 +2,7 @@
 
 pub mod accounts;
 pub mod backup;
+pub mod prices;
 pub mod snapshots;
 
 use std::str::FromStr;

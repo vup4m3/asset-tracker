@@ -50,12 +50,12 @@ python3 scripts/import_xlsx.py tests/fixtures/2026.xlsx --db dev.db  # 匯入
 ```
 src/
 ├── main.rs          啟動、讀設定、組 router
-├── config.rs        設定：讀環境變數 DATABASE_URL、LISTEN_ADDR（預設 127.0.0.1:3000），不另設設定檔
+├── config.rs        設定：讀環境變數 DATABASE_URL、LISTEN_ADDR（預設 127.0.0.1:3000）、PRICE_FETCH（預設 on），不另設設定檔
 ├── error.rs         統一的 AppError，實作 IntoResponse
 ├── routes/          HTTP handler，保持薄：解析輸入 → 呼叫 db / domain → 渲染模板
 ├── domain/          純邏輯（彙總、負債比、月差異、持股分析），不得依賴 sqlx 或 axum
 ├── db/              所有 SQL 都在這裡，每個資料表一個模組
-└── prices/          外部價格來源（第三階段）
+└── prices/          外部價格來源：證交所／櫃買 OpenAPI 的下載與解析、每天 07:00 的背景排程（main 啟動）
 migrations/          sqlx migration
 templates/           Askama 模板；htmx 局部更新用 templates/partials/
 static/              htmx.min.js（2.0.11）、chart.umd.min.js（Chart.js 4.6.3）、app.css、app.js、theme.js、charts.js（皆為本地檔，不引用 CDN）
@@ -154,8 +154,15 @@ snapshot_holdings (                        -- 持股，隨快照逐月記錄（d
     REFERENCES snapshot_entries(snapshot_id, account_id) ON DELETE CASCADE
 )
 
--- 第三階段（尚未建立）
-prices   (symbol, date, price)             -- 台股：分（0.01 元）；BTC：每 BTC 元
+prices (                                   -- 每日收盤價，只用來預填金額
+  symbol  TEXT NOT NULL,
+  date    TEXT NOT NULL,                   -- 價格日期（取自來源回應，不是抓取日）
+  price   INTEGER NOT NULL CHECK (price > 0), -- 台股：分（0.01 元）
+  PRIMARY KEY (symbol, date)
+)
+
+price_fetches (source TEXT PRIMARY KEY, last_date, last_success_at, last_attempt_at, last_error)
+                                           -- 各來源（twse / tpex）的抓取狀態，給 /data 顯示
 ```
 
 ### 持股（docs/adr/0002）
@@ -251,9 +258,11 @@ prices   (symbol, date, price)             -- 台股：分（0.01 元）；BTC�
 - [x] 投資明細：帳戶設定標的（台股代號）；快照記錄持股（股數、投入成本，「沿用上月」一併複製）；
       帳戶歷史頁加股數／投入成本／平均成本／未實現損益／實際投入／市值變動，快照檢視頁的分類小計下加「實際投入、市值變動」；
       完整備份升到 version 2（含標的與持股，仍可匯入 version 1）。不碰價格（預填市值在下一項）
-- [ ] 台股收盤價每日抓取一次並存入 `prices`（不在頁面載入時即時抓取）：證交所 `STOCK_DAY_ALL` + 櫃買 `tpex_mainboard_daily_close_quotes`（官方 OpenAPI），
+- [x] 台股收盤價每日抓取一次並存入 `prices`（不在頁面載入時即時抓取）：證交所 `STOCK_DAY_ALL` + 櫃買 `tpex_mainboard_daily_close_quotes`（官方 OpenAPI），
       價格日期取回應的 `Date`（民國年）；每天 07:00（台北）與啟動時若今天未抓；只存有帳戶設定的代號；失敗每小時重試；
-      `PRICE_FETCH=off` 關閉；新增 `ureq` 3（rustls + ring）。快照表單「填入市值」按鈕，只用快照月份內最晚一天的收盤價；`/data` 顯示抓取狀態
+      `PRICE_FETCH=off` 關閉；新增 `ureq` 3（rustls + ring；ring provider 在 rustls 0.23.48 起標為 deprecated，見 `prices::crypto_provider`）。
+      快照表單股數下方「填入市值」按鈕（htmx 依輸入的股數重算，`domain::price::market_value` 只進位一次），只用快照月份內最晚一天的收盤價；`/data` 顯示抓取狀態。
+      整合測試不連外網（`app()` 不啟動排程）
 - [ ] 加密資產：手動輸入 BTC 數量（sats），以價格換算台幣。不得要求或儲存 xpub / 地址。
       「加密資產」帳戶標的可設 `BTC`，持股數量為 sats；價格取 MAX `btctwd` 最新成交價（每 BTC 元，整數），與台股同時抓
 - [ ] 債務細節：利率、每月應繳、預估還清日；信用卡繳款日提醒。債務帳戶選填年利率（0.001%）、每月應繳、繳款日（1～31，該月沒有則月底），

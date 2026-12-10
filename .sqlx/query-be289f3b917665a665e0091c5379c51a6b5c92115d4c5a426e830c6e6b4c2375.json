@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT p.symbol, p.date, p.price FROM prices p\n           WHERE p.date BETWEEN ?1 AND ?2\n             AND p.date = (SELECT MAX(date) FROM prices\n                           WHERE symbol = p.symbol AND date BETWEEN ?1 AND ?2)",
+  "describe": {
+    "columns": [
+      {
+        "name": "symbol",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "prices",
+            "name": "symbol"
+          }
+        }
+      },
+      {
+        "name": "date",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "prices",
+            "name": "date"
+          }
+        }
+      },
+      {
+        "name": "price",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "prices",
+            "name": "price"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 2
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "be289f3b917665a665e0091c5379c51a6b5c92115d4c5a426e830c6e6b4c2375"
+}

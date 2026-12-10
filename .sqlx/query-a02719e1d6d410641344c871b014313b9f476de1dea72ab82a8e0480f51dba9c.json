@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO price_fetches (source, last_date, last_success_at, last_attempt_at, last_error)\n         VALUES (?1, ?2, ?3, ?3, NULL)\n         ON CONFLICT (source) DO UPDATE SET\n             last_date = COALESCE(excluded.last_date, last_date),\n             last_success_at = excluded.last_success_at,\n             last_attempt_at = excluded.last_attempt_at,\n             last_error = NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "a02719e1d6d410641344c871b014313b9f476de1dea72ab82a8e0480f51dba9c"
+}

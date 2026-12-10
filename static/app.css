@@ -1061,3 +1061,11 @@ table.sheet-block tfoot tr.flow td {
   color: var(--muted);
   background: transparent;
 }
+
+/* 「填入市值」：股數 × 收盤價 */
+table.entries .market {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}

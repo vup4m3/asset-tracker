@@ -1,0 +1,26 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT DISTINCT symbol AS \"symbol!\" FROM accounts\n           WHERE symbol IS NOT NULL AND status = 'active' ORDER BY symbol",
+  "describe": {
+    "columns": [
+      {
+        "name": "symbol!",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "symbol"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "0b6bab3a6a73ed2d2a06e3d00858dd2ecd6f9a81a1ca58f2a3145ba245f4c7cc"
+}

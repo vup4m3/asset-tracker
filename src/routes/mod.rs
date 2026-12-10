@@ -43,6 +43,7 @@ pub fn router() -> Router<AppState> {
             get(|| async { Redirect::to("/") }).post(snapshots::create),
         )
         .route("/snapshots/new", get(snapshots::new_form))
+        .route("/snapshots/market-value", get(snapshots::market_value_cell))
         .route(
             "/snapshots/{month}",
             get(snapshot_view::show).post(snapshots::update),

@@ -10,6 +10,7 @@ pub mod history;
 pub mod holding;
 pub mod money;
 pub mod month;
+pub mod price;
 pub mod snapshot;
 pub mod summary;
 pub mod time;

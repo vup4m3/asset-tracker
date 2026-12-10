@@ -1,0 +1,62 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT last_date, last_success_at, last_attempt_at, last_error\n         FROM price_fetches WHERE source = ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "last_date",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "price_fetches",
+            "name": "last_date"
+          }
+        }
+      },
+      {
+        "name": "last_success_at",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "price_fetches",
+            "name": "last_success_at"
+          }
+        }
+      },
+      {
+        "name": "last_attempt_at",
+        "ordinal": 2,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "price_fetches",
+            "name": "last_attempt_at"
+          }
+        }
+      },
+      {
+        "name": "last_error",
+        "ordinal": 3,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "price_fetches",
+            "name": "last_error"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "1fe027d0fe56759198dbaffde054691b8a5fcfb3198897a09540f06bffe0240d"
+}

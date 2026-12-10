@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT INTO prices (symbol, date, price) VALUES (?, ?, ?)\n             ON CONFLICT (symbol, date) DO UPDATE SET price = excluded.price",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": []
+  },
+  "hash": "c2c86d3a32acdcaed71720e3cc9351f4ff23768a62ec8d69bd204fdfac00ad9e"
+}

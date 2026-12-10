@@ -39,4 +39,28 @@
     <div class="actions"><button type="submit" class="primary">上傳並預覽</button></div>
   </form>
 </section>
+<section class="card">
+  <h2>收盤價</h2>
+  <p class="hint">每天 07:00（台北時間）抓一次有設定標的之帳戶的收盤價，只用來在快照表單「填入市值」，不會改變任何已記錄的金額。</p>
+  {% if !prices.enabled %}
+  <p class="notice">已關閉（環境變數 <code>PRICE_FETCH=off</code>）。</p>
+  {% else if prices.symbols.is_empty() %}
+  <p class="notice">還沒有帳戶設定標的，不會抓取。到<a href="/accounts">帳戶</a>為投資帳戶填上台股代號即可。</p>
+  {% else %}
+  <p>追蹤的標的：{% for s in prices.symbols %}{% if !loop.first %}、{% endif %}<span class="symbol">{{ s }}</span>{% endfor %}</p>
+  {% endif %}
+  <table class="accounts">
+    <thead><tr><th>來源</th><th>最新價格日期</th><th>上次成功</th><th>狀態</th></tr></thead>
+    <tbody>
+      {% for s in prices.sources %}
+      <tr>
+        <td>{{ s.label }}</td>
+        <td>{% if let Some(d) = s.last_date %}{{ d }}{% else %}—{% endif %}</td>
+        <td>{% if let Some(t) = s.last_success_at %}{{ t }}{% else %}尚未成功{% endif %}</td>
+        <td>{% if let Some((at, e)) = s.error %}<span class="error">{{ at }} 失敗：{{ e }}</span>（每小時重試）{% else %}正常{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</section>
 {% endblock %}

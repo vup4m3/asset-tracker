@@ -14,9 +14,10 @@ use crate::db;
 use crate::db::snapshots::Snapshot;
 use crate::domain::account::Account;
 use crate::domain::form::FieldErrors;
-use crate::domain::holding::Holding;
+use crate::domain::holding::{parse_non_negative, Holding};
 use crate::domain::money::format_amount;
 use crate::domain::month::Month;
+use crate::domain::price::{format_price, market_value};
 use crate::domain::snapshot::{self, EntryInput, FormRow, Mode};
 use crate::error::AppError;
 use crate::AppState;
@@ -43,9 +44,45 @@ struct HoldingInput {
 }
 
 struct HoldingFields {
+    account_id: i64,
     symbol: String,
     quantity: HoldingInput,
     cost: HoldingInput,
+    /// 「填入市值」：該月有收盤價時才有
+    market: Option<MarketCell>,
+}
+
+/// 「填入市值」那一格。
+pub(super) enum MarketCell {
+    /// 股數 × 收盤價，按下後填入金額欄
+    Button {
+        target: String,
+        value: String,
+        detail: String,
+    },
+    /// 還沒有股數
+    Hint(String),
+}
+
+/// 依股數輸入與該月最晚一天的收盤價，組出「填入市值」；該月沒有收盤價時為 `None`。
+pub(super) fn market_cell(
+    account_id: i64,
+    quantity_raw: &str,
+    price: Option<&(String, i64)>,
+) -> Option<MarketCell> {
+    let (date, cents) = price?;
+    let quote = format!("{date} 收盤 {}", format_price(*cents));
+    Some(match parse_non_negative(quantity_raw) {
+        Ok(Some(q)) => match market_value(q, *cents) {
+            Some(v) => MarketCell::Button {
+                target: snapshot::field_name(account_id),
+                value: format_amount(v),
+                detail: format!("{} 股 × {quote}", format_amount(q)),
+            },
+            None => MarketCell::Hint("股數過大，無法計算市值".into()),
+        },
+        _ => MarketCell::Hint(format!("填入股數後可依 {quote} 填入市值")),
+    })
 }
 
 struct EntryGroup {
@@ -56,6 +93,8 @@ struct EntryGroup {
 /// 表單中隨月份變動的部分（htmx 換月份時整塊替換）。
 #[derive(Default)]
 struct Fields {
+    /// 快照月份 `YYYY-MM`（「填入市值」查價用）
+    month: String,
     /// 無法填寫時的說明（月份不合法、已有快照、沒有存續帳戶）
     notice: Option<String>,
     /// 已有快照時，前往編輯的連結
@@ -85,6 +124,8 @@ struct Context {
     existing: HashMap<i64, i64>,
     existing_holdings: HashMap<i64, Holding>,
     reference: Option<Reference>,
+    /// 該月份內最晚一天的收盤價：代號 → (日期, 價格)
+    prices: HashMap<String, (String, i64)>,
 }
 
 /// 上月快照的金額與持股。
@@ -125,6 +166,7 @@ impl Context {
             existing,
             existing_holdings,
             reference,
+            prices: db::prices::latest_in_month(&state.pool, month).await?,
         })
     }
 
@@ -197,6 +239,8 @@ impl Context {
                 error: errors.get(&field).map(str::to_string),
                 field,
                 holding: a.symbol.as_ref().map(|symbol| HoldingFields {
+                    account_id: a.id,
+                    market: market_cell(a.id, &value.quantity, self.prices.get(symbol)),
                     symbol: symbol.clone(),
                     quantity: input(
                         snapshot::quantity_field(a.id),
@@ -220,6 +264,7 @@ impl Context {
             }
         }
         Fields {
+            month: month.to_string(),
             notice: None,
             existing_link: None,
             reference: self.reference.as_ref().map(|r| r.month.to_string()),
@@ -437,4 +482,43 @@ pub async fn delete(
     let snap = load(&state, &raw_month).await?;
     db::snapshots::delete(&state.pool, snap.id).await?;
     Ok(Redirect::to("/").into_response())
+}
+
+// ---------- 填入市值（htmx） ----------
+
+#[derive(Template)]
+#[template(
+    source = r#"{% if let Some(m) = cell %}{% include "partials/market_cell.html" %}{% endif %}"#,
+    ext = "html"
+)]
+struct MarketPartial {
+    cell: Option<MarketCell>,
+}
+
+/// 股數改變時重算「填入市值」：`?account=ID&month=YYYY-MM&quantity-ID=…`。
+pub async fn market_value_cell(
+    State(state): State<AppState>,
+    Query(q): Query<HashMap<String, String>>,
+) -> Result<Response, AppError> {
+    let id: i64 = q
+        .get("account")
+        .and_then(|v| v.parse().ok())
+        .ok_or(AppError::NotFound)?;
+    let month = q
+        .get("month")
+        .and_then(|m| Month::parse(m))
+        .ok_or(AppError::NotFound)?;
+    let account = db::accounts::get(&state.pool, id)
+        .await?
+        .ok_or(AppError::NotFound)?;
+    let prices = db::prices::latest_in_month(&state.pool, month).await?;
+    let quantity = q
+        .get(&snapshot::quantity_field(id))
+        .map(String::as_str)
+        .unwrap_or("");
+    let cell = account
+        .symbol
+        .as_ref()
+        .and_then(|s| market_cell(id, quantity, prices.get(s)));
+    render(StatusCode::OK, &MarketPartial { cell })
 }

@@ -37,8 +37,31 @@
         </td>
       </tr>
       {% if let Some(h) = r.holding %}
-      {% call holding_row("股數", h.quantity, h.symbol.as_str(), fields.require_all) %}{% endcall %}
-      {% call holding_row("投入成本", h.cost, "", fields.require_all) %}{% endcall %}
+      <tr class="holding-row">
+        <th scope="row">
+          <label for="{{ h.quantity.field }}">股數</label>
+          <span class="symbol">{{ h.symbol }}</span>
+        </th>
+        <td class="input">
+          <input id="{{ h.quantity.field }}" name="{{ h.quantity.field }}" value="{{ h.quantity.value }}"
+                 inputmode="numeric" autocomplete="off" {% if fields.require_all %}required{% endif %}
+                 {%- if h.market.is_some() %}
+                 hx-get="/snapshots/market-value" hx-trigger="input changed delay:300ms"
+                 hx-target="#market-{{ h.account_id }}"
+                 hx-vals='{"account": "{{ h.account_id }}", "month": "{{ fields.month }}"}'
+                 {%- endif %}>
+          {% if let Some(e) = h.quantity.error %}<span class="error">{{ e }}</span>{% endif %}
+        </td>
+        <td class="num reference">{% if let Some(v) = h.quantity.reference %}{{ v }}{% else %}—{% endif %}</td>
+        <td></td>
+      </tr>
+      {% call holding_row("投入成本", h.cost, fields.require_all) %}{% endcall %}
+      {% if let Some(m) = h.market %}
+      <tr class="market-row">
+        <th></th>
+        <td colspan="3"><div class="market" id="market-{{ h.account_id }}">{% include "partials/market_cell.html" %}</div></td>
+      </tr>
+      {% endif %}
       {% endif %}
       {% endfor %}
     </tbody>
@@ -57,12 +80,9 @@
   </div>
   {% endif %}
 </div>
-{%- macro holding_row(label, f, symbol, required) %}
+{%- macro holding_row(label, f, required) %}
       <tr class="holding-row">
-        <th scope="row">
-          <label for="{{ f.field }}">{{ label }}</label>
-          {% if !symbol.is_empty() %}<span class="symbol">{{ symbol }}</span>{% endif %}
-        </th>
+        <th scope="row"><label for="{{ f.field }}">{{ label }}</label></th>
         <td class="input">
           <input id="{{ f.field }}" name="{{ f.field }}" value="{{ f.value }}"
                  inputmode="numeric" autocomplete="off" {% if required %}required{% endif %}>
