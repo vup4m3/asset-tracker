@@ -53,7 +53,7 @@ async fn export_then_import_round_trips() {
     import_excel(&source).await;
     let (json, exported) = export_json(&source).await;
     assert_eq!(exported["format"], "asset-tracker");
-    assert_eq!(exported["version"], 1);
+    assert_eq!(exported["version"], 2);
     assert_eq!(exported["accounts"].as_array().unwrap().len(), 10);
 
     let target = pool().await;
@@ -108,7 +108,7 @@ async fn invalid_uploads_leave_data_untouched() {
             "不存在的帳戶「甲銀行活存」",
         ),
         (
-            &json.replace("\"version\": 1", "\"version\": 9"),
+            &json.replace("\"version\": 2", "\"version\": 9"),
             "不支援的備份版本 9",
         ),
         ("", "請選擇要匯入的備份檔"),

@@ -82,6 +82,7 @@ async fn unfilled_amount_is_excluded() {
     let draft = SnapshotDraft {
         note: None,
         amounts: entries.into_iter().filter(|&(id, _)| id != tsmc).collect(),
+        ..Default::default()
     };
     db::snapshots::update(&pool, march, &draft).await.unwrap();
 

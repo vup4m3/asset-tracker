@@ -1033,3 +1033,31 @@ table.movers-table td.num {
   text-align: right;
   white-space: nowrap;
 }
+
+/* 由 app.js 依分類隱藏的欄位（label 有自己的 display，要明確覆寫） */
+[hidden] {
+  display: none !important;
+}
+
+.symbol {
+  font-size: 0.8em;
+  padding: 0.05rem 0.4rem;
+  border-radius: 4px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 快照表單中有標的的帳戶：股數、投入成本兩列 */
+table.entries tr.holding-row th {
+  padding-left: 1.5rem;
+  color: var(--muted);
+  font-size: 0.9em;
+}
+
+table.sheet-block tfoot tr.flow td {
+  font-weight: 400;
+  font-size: 0.85rem;
+  color: var(--muted);
+  background: transparent;
+}

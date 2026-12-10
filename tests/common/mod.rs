@@ -119,6 +119,7 @@ pub async fn import_excel(pool: &SqlitePool) -> (HashMap<&'static str, i64>, Has
             category: Category::parse(category).unwrap(),
             institution: None,
             opened: first,
+            symbol: None,
         };
         ids.insert(name, db::accounts::insert(pool, &fields).await.unwrap());
     }
@@ -131,6 +132,7 @@ pub async fn import_excel(pool: &SqlitePool) -> (HashMap<&'static str, i64>, Has
                 .iter()
                 .map(|&(name, amount)| (ids[name], amount))
                 .collect(),
+            ..Default::default()
         };
         let id = db::snapshots::create(pool, m(month), &draft).await.unwrap();
         snapshots.insert(m(month), id);

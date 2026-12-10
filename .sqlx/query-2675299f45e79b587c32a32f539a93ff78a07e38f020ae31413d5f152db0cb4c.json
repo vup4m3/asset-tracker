@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "SELECT id, name, category, institution, sort_order, created_at, closed_at\n         FROM accounts ORDER BY sort_order, id",
+  "query": "SELECT id, name, category, institution, sort_order, created_at, closed_at, symbol\n         FROM accounts WHERE id = ?",
   "describe": {
     "columns": [
       {
@@ -79,10 +79,21 @@
             "name": "closed_at"
           }
         }
+      },
+      {
+        "name": "symbol",
+        "ordinal": 7,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "symbol"
+          }
+        }
       }
     ],
     "parameters": {
-      "Right": 0
+      "Right": 1
     },
     "nullable": [
       false,
@@ -91,8 +102,9 @@
       true,
       false,
       false,
+      true,
       true
     ]
   },
-  "hash": "dfc64c24f5fdbeac10f4bcce2b81374e1400080ca5c8ebb36dd98f5bee27f21d"
+  "hash": "2675299f45e79b587c32a32f539a93ff78a07e38f020ae31413d5f152db0cb4c"
 }

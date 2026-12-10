@@ -53,7 +53,7 @@ src/
 ├── config.rs        設定：讀環境變數 DATABASE_URL、LISTEN_ADDR（預設 127.0.0.1:3000），不另設設定檔
 ├── error.rs         統一的 AppError，實作 IntoResponse
 ├── routes/          HTTP handler，保持薄：解析輸入 → 呼叫 db / domain → 渲染模板
-├── domain/          純邏輯（彙總、負債比、月差異），不得依賴 sqlx 或 axum
+├── domain/          純邏輯（彙總、負債比、月差異、持股分析），不得依賴 sqlx 或 axum
 ├── db/              所有 SQL 都在這裡，每個資料表一個模組
 └── prices/          外部價格來源（第三階段）
 migrations/          sqlx migration
@@ -126,7 +126,9 @@ accounts (
   status       TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','closed')),
   sort_order   INTEGER NOT NULL DEFAULT 0, -- 在同一分類內排序
   created_at   TEXT NOT NULL,              -- 開立月份，使用者指定，存該月 1 號（YYYY-MM-01）
-  closed_at    TEXT                        -- 封存月份（第一個不再存續的月份），存該月 1 號
+  closed_at    TEXT,                       -- 封存月份（第一個不再存續的月份），存該月 1 號
+  symbol       TEXT                        -- 標的：台灣上市櫃代號（只限「投資」）；沒有則只記金額。
+                                           -- 有標的不能改分類；已有持股紀錄不能清除（可改代號）
 )
 
 snapshots (
@@ -142,10 +144,27 @@ snapshot_entries (
   PRIMARY KEY (snapshot_id, account_id)
 )
 
--- 第三階段
-holdings (account_id, symbol, quantity, avg_cost)
-prices   (symbol, date, price)
+snapshot_holdings (                        -- 持股，隨快照逐月記錄（docs/adr/0002）
+  snapshot_id  INTEGER NOT NULL,
+  account_id   INTEGER NOT NULL,
+  quantity     INTEGER NOT NULL CHECK (quantity >= 0),  -- 股數
+  cost         INTEGER NOT NULL CHECK (cost >= 0),      -- 投入成本（元），照券商顯示的持有成本
+  PRIMARY KEY (snapshot_id, account_id),
+  FOREIGN KEY (snapshot_id, account_id)    -- 指向金額那一列：持股必伴隨金額，清空金額時一併刪除
+    REFERENCES snapshot_entries(snapshot_id, account_id) ON DELETE CASCADE
+)
+
+-- 第三階段（尚未建立）
+prices   (symbol, date, price)             -- 台股：分（0.01 元）；BTC：每 BTC 元
 ```
+
+### 持股（docs/adr/0002）
+
+- **金額仍是快照的真實來源**；持股只用來分析（之後也用來預填金額），不會改變任何合計。
+- 只存股數與投入成本，平均成本 = 投入成本 ÷ 股數，只在顯示時計算（`domain::holding`）。
+- 必填規則比照金額：新增快照時有標的的帳戶必填股數與投入成本（可填 0）；編輯時可留空（持股未填）。兩格要一起填；有持股就必須有金額。
+- 實際投入 = 投入成本的差；市值變動 = 金額差 − 實際投入；未實現損益 = 金額 − 投入成本。
+  只在兩張快照都有金額與持股時才算，其餘註明「未計入」。
 
 ### 彙總定義（domain/summary.rs）
 
@@ -229,11 +248,18 @@ prices   (symbol, date, price)
       負債比差異以百分點顯示，由兩個分數相減後只進位一次；差異不以紅綠色表示好壞，只用正負號
 
 ### 第三階段：進階
-- [ ] 投資明細：股數、平均成本，依收盤價計算市值；區分市值變動與實際投入
-- [ ] 台股收盤價每日抓取一次並存入 `prices`（不在頁面載入時即時抓取）
-- [ ] 加密資產：手動輸入 BTC 數量（sats），以價格換算台幣。不得要求或儲存 xpub / 地址
-- [ ] 債務細節：利率、每月應繳、預估還清日；信用卡繳款日提醒
-- [ ] 每月填寫提醒
+- [x] 投資明細：帳戶設定標的（台股代號）；快照記錄持股（股數、投入成本，「沿用上月」一併複製）；
+      帳戶歷史頁加股數／投入成本／平均成本／未實現損益／實際投入／市值變動，快照檢視頁的分類小計下加「實際投入、市值變動」；
+      完整備份升到 version 2（含標的與持股，仍可匯入 version 1）。不碰價格（預填市值在下一項）
+- [ ] 台股收盤價每日抓取一次並存入 `prices`（不在頁面載入時即時抓取）：證交所 `STOCK_DAY_ALL` + 櫃買 `tpex_mainboard_daily_close_quotes`（官方 OpenAPI），
+      價格日期取回應的 `Date`（民國年）；每天 07:00（台北）與啟動時若今天未抓；只存有帳戶設定的代號；失敗每小時重試；
+      `PRICE_FETCH=off` 關閉；新增 `ureq` 3（rustls + ring）。快照表單「填入市值」按鈕，只用快照月份內最晚一天的收盤價；`/data` 顯示抓取狀態
+- [ ] 加密資產：手動輸入 BTC 數量（sats），以價格換算台幣。不得要求或儲存 xpub / 地址。
+      「加密資產」帳戶標的可設 `BTC`，持股數量為 sats；價格取 MAX `btctwd` 最新成交價（每 BTC 元，整數），與台股同時抓
+- [ ] 債務細節：利率、每月應繳、預估還清日；信用卡繳款日提醒。債務帳戶選填年利率（0.001%）、每月應繳、繳款日（1～31，該月沒有則月底），
+      存目前值不留歷史；預估還清日由最新金額逐月整數模擬，付不出利息顯示「以目前月付無法還清」；首頁於繳款日前 3 天到當天提示
+- [ ] 每月填寫提醒：首頁提示已有；`NOTIFY_URL`（ntfy 相容，POST 純文字、`Title` 標頭）設定時推播：繳款日前 3 天、
+      每月最後一天 20:00 本月仍無快照；`notifications_sent` 防重複，失敗下個整點重試、當天未成功放棄
 - [x] ~~匯出 CSV / Excel~~（由追加項目「匯出／匯入」取代）
 
 ## 部署

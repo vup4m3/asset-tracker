@@ -19,6 +19,7 @@ pub async fn load_all(pool: &SqlitePool) -> Result<(Vec<Account>, Vec<SnapshotDa
             month: s.month,
             note: s.note,
             entries,
+            holdings: super::snapshots::holdings(pool, s.id).await?,
         });
     }
     Ok((accounts, snapshots))
@@ -27,6 +28,9 @@ pub async fn load_all(pool: &SqlitePool) -> Result<(Vec<Account>, Vec<SnapshotDa
 /// 刪除全部資料並寫入備份內容，同一個交易：任何一步失敗都不會改動原資料。
 pub async fn replace_all(pool: &SqlitePool, backup: &ValidBackup) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
+    sqlx::query!("DELETE FROM snapshot_holdings")
+        .execute(&mut *tx)
+        .await?;
     sqlx::query!("DELETE FROM snapshot_entries")
         .execute(&mut *tx)
         .await?;
@@ -49,8 +53,8 @@ pub async fn replace_all(pool: &SqlitePool, backup: &ValidBackup) -> Result<(), 
         let created_at = a.opened.first_day();
         let closed_at = a.closed.map(|c| c.first_day());
         let id = sqlx::query_scalar!(
-            "INSERT INTO accounts (name, kind, category, institution, status, sort_order, created_at, closed_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+            "INSERT INTO accounts (name, kind, category, institution, status, sort_order, created_at, closed_at, symbol)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
             a.name,
             kind,
             category,
@@ -58,7 +62,8 @@ pub async fn replace_all(pool: &SqlitePool, backup: &ValidBackup) -> Result<(), 
             status,
             a.sort_order,
             created_at,
-            closed_at
+            closed_at,
+            a.symbol
         )
         .fetch_one(&mut *tx)
         .await?;
@@ -81,6 +86,18 @@ pub async fn replace_all(pool: &SqlitePool, backup: &ValidBackup) -> Result<(), 
                 snapshot_id,
                 account_id,
                 amount
+            )
+            .execute(&mut *tx)
+            .await?;
+        }
+        for (i, h) in &s.holdings {
+            let account_id = ids[*i];
+            sqlx::query!(
+                "INSERT INTO snapshot_holdings (snapshot_id, account_id, quantity, cost) VALUES (?, ?, ?, ?)",
+                snapshot_id,
+                account_id,
+                h.quantity,
+                h.cost
             )
             .execute(&mut *tx)
             .await?;

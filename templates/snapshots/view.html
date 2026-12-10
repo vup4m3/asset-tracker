@@ -151,6 +151,14 @@
               <td class="num{% if b.subtotal.negative %} negative{% endif %}">{{ b.subtotal.text }}</td>
               {% if let Some(c) = b.subtotal_change %}<td class="num change">{{ c.text }}</td>{% endif %}
             </tr>
+            {% if let Some(f) = b.flow %}
+            <tr class="flow">
+              <td colspan="3">
+                有標的的帳戶較 {{ f.month }}：實際投入 <span class="num">{{ f.invested.text }}</span>、市值變動 <span class="num">{{ f.market.text }}</span>
+                {%- if f.excluded > 0 %}（{{ f.excluded }} 個帳戶缺金額或持股，未計入）{% endif %}
+              </td>
+            </tr>
+            {% endif %}
           </tfoot>
         </table>
         {% endfor %}

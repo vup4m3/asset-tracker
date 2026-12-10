@@ -14,6 +14,7 @@ use crate::db::snapshots::Snapshot;
 use crate::domain::account::{Account, Category, Kind};
 use crate::domain::allocation::{breakdown, Allocation};
 use crate::domain::change::{account_change, largest_changes, AccountChange, Comparison};
+use crate::domain::holding::{summarize_flows, Holding};
 use crate::domain::money::{format_amount, format_percent, format_points};
 use crate::domain::month::Month;
 use crate::domain::snapshot;
@@ -51,6 +52,17 @@ struct CategoryBlock {
     rows: Vec<Row>,
     subtotal: Amount,
     subtotal_change: Option<Amount>,
+    /// 有標的的帳戶：與上月快照相比的實際投入與市值變動
+    flow: Option<FlowView>,
+}
+
+struct FlowView {
+    /// 上月快照的月份
+    month: String,
+    invested: Amount,
+    market: Amount,
+    /// 缺金額或持股、未計入的帳戶數
+    excluded: usize,
 }
 
 /// 與上月快照相比的合計差異。
@@ -142,6 +154,7 @@ async fn build(
 ) -> Result<SnapshotView, AppError> {
     let accounts = db::accounts::list(&state.pool).await?;
     let entries = db::snapshots::entries(&state.pool, snap.id).await?;
+    let holdings = db::snapshots::holdings(&state.pool, snap.id).await?;
     let summary =
         Summary::from_entries(db::snapshots::categorized_entries(&state.pool, snap.id).await?);
     let unfilled = snapshot::unfilled_accounts(snap.month, &accounts, &entries);
@@ -149,7 +162,9 @@ async fn build(
     let prev_month = snapshot::reference_month(snap.month, &months);
     let previous = match prev_month.and_then(|m| all.iter().find(|s| s.month == m)) {
         Some(p) => Some(Previous {
+            month: p.month,
             entries: db::snapshots::entries(&state.pool, p.id).await?,
+            holdings: db::snapshots::holdings(&state.pool, p.id).await?,
             summary: Summary::from_entries(
                 db::snapshots::categorized_entries(&state.pool, p.id).await?,
             ),
@@ -201,6 +216,7 @@ async fn build(
     let ctx = BlockContext {
         shown: &shown,
         entries: &entries,
+        holdings: &holdings,
         unfilled: &unfilled_ids,
         summary: &summary,
         previous: previous.as_ref(),
@@ -307,13 +323,16 @@ async fn build(
 
 /// 上月快照的金額與彙總。
 struct Previous {
+    month: Month,
     entries: HashMap<i64, i64>,
+    holdings: HashMap<i64, Holding>,
     summary: Summary,
 }
 
 struct BlockContext<'a> {
     shown: &'a [&'a Account],
     entries: &'a HashMap<i64, i64>,
+    holdings: &'a HashMap<i64, Holding>,
     unfilled: &'a [i64],
     summary: &'a Summary,
     previous: Option<&'a Previous>,
@@ -351,11 +370,34 @@ fn block(category: Category, ctx: &BlockContext) -> Option<CategoryBlock> {
             }
         })
         .collect();
+    let flow = ctx.previous.and_then(|p| {
+        let position = |entries: &HashMap<i64, i64>, holdings: &HashMap<i64, Holding>, id| {
+            entries.get(&id).copied().zip(holdings.get(&id).copied())
+        };
+        let s = summarize_flows(
+            ctx.shown
+                .iter()
+                .filter(|a| a.category == category && a.symbol.is_some())
+                .map(|a| {
+                    (
+                        position(ctx.entries, ctx.holdings, a.id),
+                        position(&p.entries, &p.holdings, a.id),
+                    )
+                }),
+        );
+        (s.counted + s.excluded > 0).then(|| FlowView {
+            month: p.month.to_string(),
+            invested: Amount::signed(s.flow.invested),
+            market: Amount::signed(s.flow.market),
+            excluded: s.excluded,
+        })
+    });
     (!rows.is_empty()).then(|| CategoryBlock {
         label: category.as_str(),
         rows,
         subtotal: ctx.summary.category(category).into(),
         subtotal_change: ctx.comparison.map(|c| Amount::signed(c.category(category))),
+        flow,
     })
 }
 

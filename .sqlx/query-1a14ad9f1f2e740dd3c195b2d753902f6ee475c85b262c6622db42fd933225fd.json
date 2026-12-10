@@ -1,0 +1,50 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT s.date, h.quantity, h.cost\n         FROM snapshot_holdings h JOIN snapshots s ON s.id = h.snapshot_id\n         WHERE h.account_id = ?\n         ORDER BY s.date",
+  "describe": {
+    "columns": [
+      {
+        "name": "date",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "snapshots",
+            "name": "date"
+          }
+        }
+      },
+      {
+        "name": "quantity",
+        "ordinal": 1,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "snapshot_holdings",
+            "name": "quantity"
+          }
+        }
+      },
+      {
+        "name": "cost",
+        "ordinal": 2,
+        "type_info": "Integer",
+        "origin": {
+          "Table": {
+            "table": "snapshot_holdings",
+            "name": "cost"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "1a14ad9f1f2e740dd3c195b2d753902f6ee475c85b262c6622db42fd933225fd"
+}

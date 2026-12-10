@@ -5,6 +5,7 @@ use std::collections::HashMap;
 
 use super::account::Account;
 use super::form::FieldErrors;
+use super::holding::{parse_non_negative, Holding};
 use super::money::parse_amount;
 use super::month::Month;
 
@@ -22,8 +23,52 @@ pub fn field_name(account_id: i64) -> String {
     format!("amount-{account_id}")
 }
 
-pub fn parse_field_name(key: &str) -> Option<i64> {
-    key.strip_prefix("amount-")?.parse().ok()
+/// 股數欄位的表單名稱。
+pub fn quantity_field(account_id: i64) -> String {
+    format!("quantity-{account_id}")
+}
+
+/// 投入成本欄位的表單名稱。
+pub fn cost_field(account_id: i64) -> String {
+    format!("cost-{account_id}")
+}
+
+/// 一個帳戶在表單中的欄位。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EntryField {
+    Amount,
+    Quantity,
+    Cost,
+}
+
+/// 解析表單欄位名稱：`amount-12` → (金額, 12)。
+pub fn parse_field_name(key: &str) -> Option<(EntryField, i64)> {
+    let (field, id) = key.split_once('-')?;
+    let field = match field {
+        "amount" => EntryField::Amount,
+        "quantity" => EntryField::Quantity,
+        "cost" => EntryField::Cost,
+        _ => return None,
+    };
+    Some((field, id.parse().ok()?))
+}
+
+/// 一個帳戶在表單中的原始輸入（沒送出的欄位為空白）。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct EntryInput {
+    pub amount: String,
+    pub quantity: String,
+    pub cost: String,
+}
+
+impl EntryInput {
+    pub fn set(&mut self, field: EntryField, value: String) {
+        match field {
+            EntryField::Amount => self.amount = value,
+            EntryField::Quantity => self.quantity = value,
+            EntryField::Cost => self.cost = value,
+        }
+    }
 }
 
 /// 快照月份：格式正確且不晚於本月。
@@ -71,35 +116,84 @@ pub fn form_accounts(
     rows
 }
 
-/// 驗證通過的快照內容；`amounts` 只含有填寫的帳戶。
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// 驗證通過的快照內容；`amounts`、`holdings` 只含有填寫的帳戶。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SnapshotDraft {
     pub note: Option<String>,
     pub amounts: Vec<(i64, i64)>,
+    /// 持股；每一筆的帳戶都在 `amounts` 中
+    pub holdings: Vec<(i64, Holding)>,
 }
 
-/// 驗證表單送出的金額與備註。`rows` 是表單列出的帳戶 id；
-/// `inputs` 是帳戶 id → 原始輸入（沒送出的欄位視為空白）。
+/// 表單列出的一個帳戶。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FormRow {
+    pub id: i64,
+    /// 有標的：要填持股
+    pub has_symbol: bool,
+}
+
+/// 驗證表單送出的金額、持股與備註。`rows` 是表單列出的帳戶；
+/// `inputs` 是帳戶 id → 原始輸入。
+///
+/// 持股（股數與投入成本）只對有標的的帳戶：兩格要一起填或一起留空，
+/// 新增時必填；有持股就必須有金額。沒有標的的帳戶送出的持股欄位忽略。
 pub fn validate_entries(
     mode: Mode,
-    rows: &[i64],
-    inputs: &HashMap<i64, String>,
+    rows: &[FormRow],
+    inputs: &HashMap<i64, EntryInput>,
     note: &str,
 ) -> Result<SnapshotDraft, FieldErrors> {
     let mut errors = FieldErrors::default();
 
-    if inputs.keys().any(|id| !rows.contains(id)) {
+    if inputs.keys().any(|id| !rows.iter().any(|r| r.id == *id)) {
         errors.add("form", "表單含有不屬於此快照的帳戶，請重新整理頁面後再試");
     }
 
+    let empty = EntryInput::default();
     let mut amounts = Vec::new();
-    for &id in rows {
-        let raw = inputs.get(&id).map(String::as_str).unwrap_or("");
-        match parse_amount(raw) {
-            Ok(Some(v)) => amounts.push((id, v)),
-            Ok(None) if mode == Mode::New => errors.add(field_name(id), "請填寫金額（可填 0）"),
-            Ok(None) => {}
-            Err(e) => errors.add(field_name(id), e),
+    let mut holdings = Vec::new();
+    for row in rows {
+        let id = row.id;
+        let input = inputs.get(&id).unwrap_or(&empty);
+        let amount = match parse_amount(&input.amount) {
+            Ok(Some(v)) => {
+                amounts.push((id, v));
+                Some(v)
+            }
+            Ok(None) if mode == Mode::New => {
+                errors.add(field_name(id), "請填寫金額（可填 0）");
+                None
+            }
+            Ok(None) => None,
+            Err(e) => {
+                errors.add(field_name(id), e);
+                None
+            }
+        };
+        if !row.has_symbol {
+            continue;
+        }
+
+        let mut parse =
+            |field: String, raw: &str| parse_non_negative(raw).map_err(|e| errors.add(field, e));
+        let quantity = parse(quantity_field(id), &input.quantity);
+        let cost = parse(cost_field(id), &input.cost);
+        match (quantity, cost) {
+            (Ok(Some(quantity)), Ok(Some(cost))) => {
+                if amount.is_none() && parse_amount(&input.amount).is_ok() {
+                    errors.add(field_name(id), "有持股時必須填金額");
+                }
+                holdings.push((id, Holding { quantity, cost }));
+            }
+            (Ok(None), Ok(None)) if mode == Mode::New => {
+                errors.add(quantity_field(id), "請填寫股數（可填 0）");
+                errors.add(cost_field(id), "請填寫投入成本（可填 0）");
+            }
+            (Ok(None), Ok(None)) => {}
+            (Ok(None), _) => errors.add(quantity_field(id), "請填寫股數"),
+            (_, Ok(None)) => errors.add(cost_field(id), "請填寫投入成本"),
+            _ => {}
         }
     }
 
@@ -111,6 +205,7 @@ pub fn validate_entries(
     errors.into_result(SnapshotDraft {
         note: (!note.is_empty()).then(|| note.to_string()),
         amounts,
+        holdings,
     })
 }
 
@@ -138,19 +233,115 @@ mod tests {
             opened: m(opened),
             closed: closed.map(m),
             sort_order,
+            symbol: None,
         }
     }
 
-    fn inputs(pairs: &[(i64, &str)]) -> HashMap<i64, String> {
-        pairs.iter().map(|&(id, v)| (id, v.to_string())).collect()
+    fn inputs(pairs: &[(i64, &str)]) -> HashMap<i64, EntryInput> {
+        pairs
+            .iter()
+            .map(|&(id, v)| {
+                (
+                    id,
+                    EntryInput {
+                        amount: v.to_string(),
+                        ..Default::default()
+                    },
+                )
+            })
+            .collect()
+    }
+
+    fn plain(ids: &[i64]) -> Vec<FormRow> {
+        ids.iter()
+            .map(|&id| FormRow {
+                id,
+                has_symbol: false,
+            })
+            .collect()
     }
 
     #[test]
     fn field_names_round_trip() {
         assert_eq!(field_name(12), "amount-12");
-        assert_eq!(parse_field_name("amount-12"), Some(12));
+        assert_eq!(quantity_field(12), "quantity-12");
+        assert_eq!(cost_field(12), "cost-12");
+        assert_eq!(
+            parse_field_name("amount-12"),
+            Some((EntryField::Amount, 12))
+        );
+        assert_eq!(
+            parse_field_name("quantity-3"),
+            Some((EntryField::Quantity, 3))
+        );
+        assert_eq!(parse_field_name("cost-3"), Some((EntryField::Cost, 3)));
         assert_eq!(parse_field_name("note"), None);
         assert_eq!(parse_field_name("amount-x"), None);
+        assert_eq!(parse_field_name("other-1"), None);
+    }
+
+    fn holding_input(amount: &str, quantity: &str, cost: &str) -> EntryInput {
+        EntryInput {
+            amount: amount.into(),
+            quantity: quantity.into(),
+            cost: cost.into(),
+        }
+    }
+
+    #[test]
+    fn holdings_rules() {
+        let rows = [FormRow {
+            id: 1,
+            has_symbol: true,
+        }];
+        let run = |mode, input: EntryInput| {
+            validate_entries(mode, &rows, &HashMap::from([(1, input)]), "")
+        };
+
+        let d = run(Mode::New, holding_input("96,900", "1,000", "90,000")).unwrap();
+        assert_eq!(d.amounts, [(1, 96_900)]);
+        assert_eq!(
+            d.holdings,
+            [(
+                1,
+                Holding {
+                    quantity: 1_000,
+                    cost: 90_000
+                }
+            )]
+        );
+        // 賣光：0 股
+        assert!(run(Mode::New, holding_input("0", "0", "0")).is_ok());
+
+        // 新增時必填
+        let e = run(Mode::New, holding_input("100", "", "")).unwrap_err();
+        assert!(e.get("quantity-1").is_some() && e.get("cost-1").is_some());
+        // 編輯時可留空，維持未填
+        let d = run(Mode::Edit, holding_input("100", "", "")).unwrap();
+        assert!(d.holdings.is_empty());
+        // 兩格要一起填
+        let e = run(Mode::Edit, holding_input("100", "10", "")).unwrap_err();
+        assert_eq!(e.get("cost-1"), Some("請填寫投入成本"));
+        // 不可為負、不可有小數
+        let e = run(Mode::Edit, holding_input("100", "-1", "1.5")).unwrap_err();
+        assert_eq!(e.get("quantity-1"), Some("不能為負數"));
+        assert_eq!(e.get("cost-1"), Some("請輸入整數金額"));
+        // 有持股就要有金額
+        let e = run(Mode::Edit, holding_input("", "10", "100")).unwrap_err();
+        assert_eq!(e.get("amount-1"), Some("有持股時必須填金額"));
+        // 金額格式錯誤時只顯示格式錯誤
+        let e = run(Mode::Edit, holding_input("abc", "10", "100")).unwrap_err();
+        assert_eq!(e.get("amount-1"), Some("請輸入整數金額"));
+
+        // 沒有標的的帳戶：持股欄位忽略
+        let d = validate_entries(
+            Mode::New,
+            &plain(&[1]),
+            &HashMap::from([(1, holding_input("5", "10", "100"))]),
+            "",
+        )
+        .unwrap();
+        assert!(d.holdings.is_empty());
     }
 
     #[test]
@@ -224,15 +415,20 @@ mod tests {
 
     #[test]
     fn new_requires_every_row() {
-        let e = validate_entries(Mode::New, &[1, 2, 3], &inputs(&[(1, "100"), (2, "")]), "")
-            .unwrap_err();
+        let e = validate_entries(
+            Mode::New,
+            &plain(&[1, 2, 3]),
+            &inputs(&[(1, "100"), (2, "")]),
+            "",
+        )
+        .unwrap_err();
         assert!(e.get("amount-1").is_none());
         assert!(e.get("amount-2").is_some());
         assert!(e.get("amount-3").is_some(), "沒送出的欄位視為空白");
 
         let d = validate_entries(
             Mode::New,
-            &[1, 2],
+            &plain(&[1, 2]),
             &inputs(&[(1, "123,456"), (2, "0")]),
             " 月底 ",
         )
@@ -243,21 +439,28 @@ mod tests {
 
     #[test]
     fn edit_allows_blank() {
-        let d =
-            validate_entries(Mode::Edit, &[1, 2], &inputs(&[(1, "-500"), (2, "")]), "").unwrap();
+        let d = validate_entries(
+            Mode::Edit,
+            &plain(&[1, 2]),
+            &inputs(&[(1, "-500"), (2, "")]),
+            "",
+        )
+        .unwrap();
         assert_eq!(d.amounts, [(1, -500)]);
         assert_eq!(d.note, None);
     }
 
     #[test]
     fn rejects_bad_amounts_unknown_accounts_and_long_note() {
-        let e = validate_entries(Mode::Edit, &[1], &inputs(&[(1, "1.5")]), "").unwrap_err();
+        let e = validate_entries(Mode::Edit, &plain(&[1]), &inputs(&[(1, "1.5")]), "").unwrap_err();
         assert_eq!(e.get("amount-1"), Some("請輸入整數金額"));
 
-        let e = validate_entries(Mode::Edit, &[1], &inputs(&[(1, "1"), (9, "1")]), "").unwrap_err();
+        let e = validate_entries(Mode::Edit, &plain(&[1]), &inputs(&[(1, "1"), (9, "1")]), "")
+            .unwrap_err();
         assert!(e.get("form").is_some());
 
-        let e = validate_entries(Mode::Edit, &[], &inputs(&[]), &"字".repeat(201)).unwrap_err();
+        let e =
+            validate_entries(Mode::Edit, &plain(&[]), &inputs(&[]), &"字".repeat(201)).unwrap_err();
         assert!(e.get("note").is_some());
     }
 }

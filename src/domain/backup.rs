@@ -2,19 +2,24 @@
 //!
 //! 帳戶以名稱對應（名稱唯一）；種類由分類決定，不另外儲存。
 //! 匯入時套用與網頁輸入相同的規則，任何一項不合格就整批拒絕。
+//!
+//! 版本 2 加入標的與持股；版本 1（沒有標的、沒有持股）仍可匯入。收盤價不在備份中。
 
 use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
 use super::account::{Account, Category};
+use super::holding::{parse_symbol, Holding};
 use super::money::AMOUNT_LIMIT;
 use super::month::Month;
 use super::snapshot::NOTE_MAX_CHARS;
 use super::summary::Summary;
 
 pub const FORMAT: &str = "asset-tracker";
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
+/// 可匯入的版本。
+const SUPPORTED: [u32; 2] = [1, 2];
 
 const NAME_MAX_CHARS: usize = 50;
 const INSTITUTION_MAX_CHARS: usize = 50;
@@ -43,6 +48,9 @@ pub struct BackupAccount {
     pub closed: Option<String>,
     #[serde(default)]
     pub sort_order: i64,
+    /// 標的代號；沒有為 null（版本 2）
+    #[serde(default)]
+    pub symbol: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -58,6 +66,11 @@ pub struct BackupSnapshot {
 pub struct BackupEntry {
     pub account: String,
     pub amount: i64,
+    /// 持股的股數與投入成本，兩者一起出現（版本 2）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quantity: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cost: Option<i64>,
 }
 
 /// 建立備份用的一張快照（帳戶以 id 表示）。
@@ -65,6 +78,8 @@ pub struct SnapshotData {
     pub month: Month,
     pub note: Option<String>,
     pub entries: Vec<(i64, i64)>,
+    /// 帳戶 id → 持股
+    pub holdings: HashMap<i64, Holding>,
 }
 
 impl Backup {
@@ -96,6 +111,7 @@ impl Backup {
                     opened: a.opened.to_string(),
                     closed: a.closed.map(|c| c.to_string()),
                     sort_order: a.sort_order,
+                    symbol: a.symbol.clone(),
                 })
                 .collect(),
             snapshots: snaps
@@ -109,9 +125,12 @@ impl Backup {
                         entries: entries
                             .into_iter()
                             .filter_map(|(id, amount)| {
+                                let holding = s.holdings.get(&id);
                                 names.get(&id).map(|n| BackupEntry {
                                     account: n.to_string(),
                                     amount,
+                                    quantity: holding.map(|h| h.quantity),
+                                    cost: holding.map(|h| h.cost),
                                 })
                             })
                             .collect(),
@@ -131,14 +150,16 @@ pub struct ValidAccount {
     pub opened: Month,
     pub closed: Option<Month>,
     pub sort_order: i64,
+    pub symbol: Option<String>,
 }
 
-/// 驗證通過、可寫入資料庫的快照；金額以帳戶在 `accounts` 中的索引表示。
+/// 驗證通過、可寫入資料庫的快照；金額與持股以帳戶在 `accounts` 中的索引表示。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ValidSnapshot {
     pub month: Month,
     pub note: Option<String>,
     pub entries: Vec<(usize, i64)>,
+    pub holdings: Vec<(usize, Holding)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -179,9 +200,9 @@ pub fn validate(backup: &Backup, current: Month) -> Result<ValidBackup, Vec<Stri
             backup.format
         )]);
     }
-    if backup.version != VERSION {
+    if !SUPPORTED.contains(&backup.version) {
         return Err(vec![format!(
-            "不支援的備份版本 {}（目前支援 {VERSION}）",
+            "不支援的備份版本 {}（目前支援 1、{VERSION}）",
             backup.version
         )]);
     }
@@ -236,6 +257,13 @@ pub fn validate(backup: &Backup, current: Month) -> Result<ValidBackup, Vec<Stri
                 errors.push(format!("{label}的封存月份 {c} 必須晚於開立月份 {o}"));
             }
         }
+        let symbol = match (category, a.symbol.as_deref()) {
+            (Some(c), Some(raw)) => parse_symbol(c, raw).unwrap_or_else(|e| {
+                errors.push(format!("{label}的標的「{raw}」不合法：{e}"));
+                None
+            }),
+            _ => None,
+        };
         if let (Some(category), Some(opened)) = (category, opened) {
             index.insert(name, accounts.len());
             accounts.push(ValidAccount {
@@ -245,6 +273,7 @@ pub fn validate(backup: &Backup, current: Month) -> Result<ValidBackup, Vec<Stri
                 opened,
                 closed,
                 sort_order: a.sort_order,
+                symbol,
             });
         }
     }
@@ -270,6 +299,7 @@ pub fn validate(backup: &Backup, current: Month) -> Result<ValidBackup, Vec<Stri
         }
         let mut seen = HashSet::new();
         let mut entries = Vec::new();
+        let mut holdings = Vec::new();
         for e in &s.entries {
             let Some(&i) = index.get(e.account.as_str()) else {
                 errors.push(format!("{label}有不存在的帳戶「{}」", e.account));
@@ -292,11 +322,27 @@ pub fn validate(backup: &Backup, current: Month) -> Result<ValidBackup, Vec<Stri
                 ));
             }
             entries.push((i, e.amount));
+            match (e.quantity, e.cost) {
+                (None, None) => {}
+                (Some(quantity), Some(cost)) => {
+                    if a.symbol.is_none() {
+                        errors.push(format!("{label}中「{}」沒有標的，不能有持股", a.name));
+                    } else if quantity < 0 || cost < 0 {
+                        errors.push(format!("{label}中「{}」的股數或投入成本為負數", a.name));
+                    } else if quantity > AMOUNT_LIMIT || cost > AMOUNT_LIMIT {
+                        errors.push(format!("{label}中「{}」的股數或投入成本超過上限", a.name));
+                    } else {
+                        holdings.push((i, Holding { quantity, cost }));
+                    }
+                }
+                _ => errors.push(format!("{label}中「{}」的股數與投入成本要一起填", a.name)),
+            }
         }
         snapshots.push(ValidSnapshot {
             month,
             note: note.map(str::to_string),
             entries,
+            holdings,
         });
     }
     snapshots.sort_by_key(|s| s.month);
@@ -335,6 +381,7 @@ mod tests {
             opened: m("2026-03"),
             closed: closed.map(m),
             sort_order,
+            symbol: None,
         }
     }
 
@@ -342,18 +389,29 @@ mod tests {
         let accounts = [
             account(1, "信用貸款", Category::LongTermDebt, 0, None),
             account(2, "甲銀行活存", Category::Deposit, 0, None),
-            account(3, "短債基金A", Category::Investment, 0, Some("2026-05")),
+            Account {
+                symbol: Some("00679B".into()),
+                ..account(3, "短債基金A", Category::Investment, 0, Some("2026-05"))
+            },
         ];
         let snapshots = [
             SnapshotData {
                 month: m("2026-04"),
                 note: Some("月底".into()),
                 entries: vec![(1, 500), (3, 200), (2, 1_000)],
+                holdings: HashMap::from([(
+                    3,
+                    Holding {
+                        quantity: 10,
+                        cost: 180,
+                    },
+                )]),
             },
             SnapshotData {
                 month: m("2026-03"),
                 note: None,
                 entries: vec![(2, 900), (1, 600)],
+                holdings: HashMap::new(),
             },
         ];
         Backup::from_data(&accounts, &snapshots, "2026-12-08T15:30:00+08:00".into())
@@ -385,6 +443,50 @@ mod tests {
         assert_eq!(summaries[1].0, m("2026-04"));
         assert_eq!(summaries[1].1.assets(), 1_200);
         assert_eq!(summaries[1].1.liabilities(), 500);
+        assert_eq!(v.accounts[1].symbol.as_deref(), Some("00679B"));
+        assert_eq!(
+            v.snapshots[1].holdings,
+            [(
+                1,
+                Holding {
+                    quantity: 10,
+                    cost: 180
+                }
+            )]
+        );
+        // 沒有持股的金額不輸出持股欄位
+        assert!(!json.contains("\"quantity\": null"));
+    }
+
+    #[test]
+    fn accepts_version_1() {
+        let json = r#"{"format":"asset-tracker","version":1,"accounts":[
+            {"name":"活存","category":"存款","opened":"2026-03"}],
+            "snapshots":[{"month":"2026-03","entries":[{"account":"活存","amount":5}]}]}"#;
+        let v = parse(json, m("2026-12")).unwrap();
+        assert_eq!(v.accounts[0].symbol, None);
+        assert!(v.snapshots[0].holdings.is_empty());
+    }
+
+    #[test]
+    fn rejects_bad_holdings() {
+        let e = errors_of(|b| b.accounts[1].symbol = Some("台積電".into()));
+        assert!(
+            e.iter().any(|x| x.contains("標的「台積電」不合法")),
+            "{e:?}"
+        );
+        let e = errors_of(|b| b.accounts[0].symbol = Some("0050".into()));
+        assert!(e.iter().any(|x| x.contains("不能設定標的")), "{e:?}");
+        // 4 月快照的第 2 筆是短債基金A（有標的）
+        let e = errors_of(|b| b.snapshots[1].entries[1].cost = None);
+        assert!(e.iter().any(|x| x.contains("要一起填")), "{e:?}");
+        let e = errors_of(|b| b.snapshots[1].entries[1].quantity = Some(-1));
+        assert!(e.iter().any(|x| x.contains("負數")), "{e:?}");
+        let e = errors_of(|b| {
+            b.snapshots[1].entries[0].quantity = Some(1);
+            b.snapshots[1].entries[0].cost = Some(1);
+        });
+        assert!(e.iter().any(|x| x.contains("沒有標的")), "{e:?}");
     }
 
     fn errors_of(edit: impl FnOnce(&mut Backup)) -> Vec<String> {
@@ -396,7 +498,7 @@ mod tests {
     #[test]
     fn rejects_wrong_format_or_version() {
         assert!(errors_of(|b| b.format = "other".into())[0].contains("不是 asset-tracker"));
-        assert!(errors_of(|b| b.version = 2)[0].contains("不支援的備份版本 2"));
+        assert!(errors_of(|b| b.version = 3)[0].contains("不支援的備份版本 3"));
         assert!(parse("{", m("2026-12")).unwrap_err()[0].contains("不是有效的備份檔"));
     }
 

@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use sqlx::SqlitePool;
 
 use crate::domain::account::Category;
+use crate::domain::holding::Holding;
 use crate::domain::month::Month;
 use crate::domain::snapshot::SnapshotDraft;
 
@@ -86,17 +87,54 @@ pub async fn entries(
     Ok(rows.into_iter().map(|r| (r.account_id, r.amount)).collect())
 }
 
+/// 快照中的持股：帳戶 id → 持股。
+pub async fn holdings(
+    pool: &SqlitePool,
+    snapshot_id: i64,
+) -> Result<HashMap<i64, Holding>, sqlx::Error> {
+    let rows = sqlx::query!(
+        "SELECT account_id, quantity, cost FROM snapshot_holdings WHERE snapshot_id = ?",
+        snapshot_id
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| {
+            (
+                r.account_id,
+                Holding {
+                    quantity: r.quantity,
+                    cost: r.cost,
+                },
+            )
+        })
+        .collect())
+}
+
+/// 寫入金額與持股（持股的外鍵指向金額，須先寫金額）。
 async fn insert_entries(
     tx: &mut sqlx::SqliteConnection,
     snapshot_id: i64,
-    amounts: &[(i64, i64)],
+    draft: &SnapshotDraft,
 ) -> Result<(), sqlx::Error> {
-    for (account_id, amount) in amounts {
+    for (account_id, amount) in &draft.amounts {
         sqlx::query!(
             "INSERT INTO snapshot_entries (snapshot_id, account_id, amount) VALUES (?, ?, ?)",
             snapshot_id,
             account_id,
             amount
+        )
+        .execute(&mut *tx)
+        .await?;
+    }
+    for (account_id, h) in &draft.holdings {
+        sqlx::query!(
+            "INSERT INTO snapshot_holdings (snapshot_id, account_id, quantity, cost) VALUES (?, ?, ?, ?)",
+            snapshot_id,
+            account_id,
+            h.quantity,
+            h.cost
         )
         .execute(&mut *tx)
         .await?;
@@ -119,7 +157,7 @@ pub async fn create(
     )
     .fetch_one(&mut *tx)
     .await?;
-    insert_entries(&mut tx, id, &draft.amounts).await?;
+    insert_entries(&mut tx, id, draft).await?;
     tx.commit().await?;
     Ok(id)
 }
@@ -130,10 +168,11 @@ pub async fn update(pool: &SqlitePool, id: i64, draft: &SnapshotDraft) -> Result
     sqlx::query!("UPDATE snapshots SET note = ? WHERE id = ?", draft.note, id)
         .execute(&mut *tx)
         .await?;
+    // 持股隨金額 cascade 刪除
     sqlx::query!("DELETE FROM snapshot_entries WHERE snapshot_id = ?", id)
         .execute(&mut *tx)
         .await?;
-    insert_entries(&mut tx, id, &draft.amounts).await?;
+    insert_entries(&mut tx, id, draft).await?;
     tx.commit().await
 }
 
@@ -186,6 +225,37 @@ pub async fn all_categorized_entries(
             let category = Category::parse(&r.category)
                 .ok_or_else(|| sqlx::Error::Decode(format!("分類不合法：{}", r.category).into()))?;
             Ok((month, category, r.amount))
+        })
+        .collect()
+}
+
+/// 一個帳戶在各快照的持股（月份, 持股）。
+pub async fn account_holdings(
+    pool: &SqlitePool,
+    account_id: i64,
+) -> Result<Vec<(Month, Holding)>, sqlx::Error> {
+    let rows = sqlx::query!(
+        "SELECT s.date, h.quantity, h.cost
+         FROM snapshot_holdings h JOIN snapshots s ON s.id = h.snapshot_id
+         WHERE h.account_id = ?
+         ORDER BY s.date",
+        account_id
+    )
+    .fetch_all(pool)
+    .await?;
+    rows.into_iter()
+        .map(|r| {
+            Month::from_date(&r.date)
+                .map(|m| {
+                    (
+                        m,
+                        Holding {
+                            quantity: r.quantity,
+                            cost: r.cost,
+                        },
+                    )
+                })
+                .ok_or_else(|| sqlx::Error::Decode(format!("日期不合法：{}", r.date).into()))
         })
         .collect()
 }

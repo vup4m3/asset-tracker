@@ -21,6 +21,7 @@ use crate::AppState;
 struct AccountRow {
     id: i64,
     name: String,
+    symbol: Option<String>,
     institution: String,
     opened: String,
     first: bool,
@@ -75,6 +76,7 @@ fn group(category: Category, accounts: &[Account]) -> Group {
             .map(|(i, a)| AccountRow {
                 id: a.id,
                 name: a.name.clone(),
+                symbol: a.symbol.clone(),
                 institution: a.institution.clone().unwrap_or_default(),
                 opened: a.opened.to_string(),
                 first: i == 0,
@@ -160,6 +162,8 @@ pub struct AccountForm {
     institution: String,
     #[serde(default)]
     opened: String,
+    #[serde(default)]
+    symbol: String,
 }
 
 impl AccountForm {
@@ -169,6 +173,7 @@ impl AccountForm {
             category: &self.category,
             institution: &self.institution,
             opened: &self.opened,
+            symbol: &self.symbol,
         }
     }
 
@@ -178,6 +183,7 @@ impl AccountForm {
             category: a.category.code().to_string(),
             institution: a.institution.clone().unwrap_or_default(),
             opened: a.opened.to_string(),
+            symbol: a.symbol.clone().unwrap_or_default(),
         }
     }
 }
@@ -270,6 +276,7 @@ pub async fn create(
     let facts = AccountFacts {
         name_taken: db::accounts::name_taken(&state.pool, &name, None).await?,
         first_entry: None,
+        has_holdings: false,
     };
     match account::validate_new(&form.input(), facts) {
         Ok(fields) => {
@@ -355,6 +362,7 @@ pub async fn update(
     let facts = AccountFacts {
         name_taken: db::accounts::name_taken(&state.pool, &name, Some(id)).await?,
         first_entry,
+        has_holdings: db::accounts::has_holdings(&state.pool, id).await?,
     };
     match account::validate_edit(&a, &form.input(), facts) {
         Ok(fields) => {

@@ -2,6 +2,7 @@
 //! 名詞定義見 GLOSSARY.md，規則見 docs/adr/0001。
 
 use super::form::FieldErrors;
+use super::holding::parse_symbol;
 use super::month::Month;
 
 const NAME_MAX_CHARS: usize = 50;
@@ -117,6 +118,8 @@ pub struct Account {
     pub opened: Month,
     pub closed: Option<Month>,
     pub sort_order: i64,
+    /// 標的代號；`None` 表示只記金額
+    pub symbol: Option<String>,
 }
 
 impl Account {
@@ -143,6 +146,7 @@ pub struct AccountInput<'a> {
     pub institution: &'a str,
     /// `YYYY-MM`
     pub opened: &'a str,
+    pub symbol: &'a str,
 }
 
 /// 驗證通過的帳戶欄位。
@@ -152,6 +156,7 @@ pub struct AccountFields {
     pub category: Category,
     pub institution: Option<String>,
     pub opened: Month,
+    pub symbol: Option<String>,
 }
 
 /// 驗證時需要、只能從資料庫得知的事實。
@@ -161,6 +166,8 @@ pub struct AccountFacts {
     pub name_taken: bool,
     /// 最早一張列有此帳戶金額的快照月份
     pub first_entry: Option<Month>,
+    /// 已有持股紀錄
+    pub has_holdings: bool,
 }
 
 /// 名稱正規化：去除前後空白。查詢是否重名前先呼叫。
@@ -239,12 +246,36 @@ fn validate(
         }
     }
 
+    let symbol = match category {
+        Some(c) => match parse_symbol(c, input.symbol) {
+            Ok(s) => s,
+            Err(e) => {
+                errors.add("symbol", e);
+                None
+            }
+        },
+        None => None,
+    };
+    if let (Some(a), Some(c)) = (existing, category) {
+        if a.symbol.is_some() && c != a.category {
+            errors.add("category", "有標的的帳戶不能變更分類，請先清除標的");
+        }
+        if a.symbol.is_some()
+            && symbol.is_none()
+            && facts.has_holdings
+            && errors.get("symbol").is_none()
+        {
+            errors.add("symbol", "此帳戶已有持股紀錄，不能清除標的（可以修改代號）");
+        }
+    }
+
     match (category, opened) {
         (Some(category), Some(opened)) => errors.into_result(AccountFields {
             name,
             category,
             institution: (!institution.is_empty()).then(|| institution.to_string()),
             opened,
+            symbol,
         }),
         _ => Err(errors),
     }
@@ -360,6 +391,7 @@ mod tests {
             opened: m(opened),
             closed: closed.map(m),
             sort_order: 0,
+            symbol: None,
         }
     }
 
@@ -369,7 +401,48 @@ mod tests {
             category,
             institution: "",
             opened,
+            symbol: "",
         }
+    }
+
+    #[test]
+    fn symbol_rules() {
+        // 只有投資分類可以設定標的
+        let mut i = input("台股ETF", "investment", "2026-03");
+        i.symbol = " 0050 ";
+        let f = validate_new(&i, AccountFacts::default()).unwrap();
+        assert_eq!(f.symbol.as_deref(), Some("0050"));
+        i.category = "deposit";
+        let e = validate_new(&i, AccountFacts::default()).unwrap_err();
+        assert!(e.get("symbol").is_some());
+
+        let mut etf = account(Category::Investment, "2026-03", None);
+        etf.symbol = Some("0050".into());
+        let with_holdings = AccountFacts {
+            has_holdings: true,
+            ..Default::default()
+        };
+        // 有標的：不能改分類
+        let mut i = input("台股ETF", "deposit", "2026-03");
+        let e = validate_edit(&etf, &i, AccountFacts::default()).unwrap_err();
+        assert!(e.get("category").unwrap().contains("先清除標的"));
+        // 可以修改代號
+        i.category = "investment";
+        i.symbol = "006208";
+        let f = validate_edit(&etf, &i, with_holdings).unwrap();
+        assert_eq!(f.symbol.as_deref(), Some("006208"));
+        // 有持股紀錄：不能清除標的；沒有則可以
+        i.symbol = "";
+        assert!(validate_edit(&etf, &i, with_holdings)
+            .unwrap_err()
+            .get("symbol")
+            .is_some());
+        assert_eq!(
+            validate_edit(&etf, &i, AccountFacts::default())
+                .unwrap()
+                .symbol,
+            None
+        );
     }
 
     #[test]
@@ -459,8 +532,8 @@ mod tests {
     fn opened_not_after_first_entry() {
         let a = account(Category::Investment, "2026-03", None);
         let facts = AccountFacts {
-            name_taken: false,
             first_entry: Some(m("2026-03")),
+            ..Default::default()
         };
         assert!(validate_edit(&a, &input("x", "investment", "2026-04"), facts).is_err());
         assert!(validate_edit(&a, &input("x", "investment", "2026-03"), facts).is_ok());

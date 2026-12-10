@@ -1,14 +1,37 @@
 // 純前端的小互動；需要伺服器資料的互動請用 htmx。
 
-// 「沿用上月」：把按鈕上的上月金額複製到同列的輸入框。
+// 「沿用上月」：把按鈕上的上月金額（有持股時連同股數、投入成本）複製到對應的輸入框。
 document.addEventListener("click", (event) => {
   const button = event.target.closest("button[data-carry]");
   if (!button) return;
-  const input = document.getElementById(button.dataset.target);
-  if (!input) return;
-  input.value = button.dataset.carry;
-  input.dispatchEvent(new Event("input", { bubbles: true }));
+  const d = button.dataset;
+  [
+    [d.target, d.carry],
+    [d.quantityTarget, d.carryQuantity],
+    [d.costTarget, d.carryCost],
+  ].forEach(([id, value]) => {
+    const input = id && document.getElementById(id);
+    if (!input || value === undefined) return;
+    input.value = value;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
 });
+
+// 帳戶表單：只在選定的分類顯示相關欄位（例：標的只限「投資」）。
+// 有錯誤訊息或已有值時一律顯示，避免藏住要修正的內容。
+function syncCategoryFields() {
+  const select = document.querySelector('select[name="category"]');
+  if (!select) return;
+  document.querySelectorAll("[data-show-for-category]").forEach((field) => {
+    const input = field.querySelector("input");
+    const keep = field.querySelector(".error") || (input && input.value.trim() !== "");
+    field.hidden = !keep && field.dataset.showForCategory !== select.value;
+  });
+}
+document.addEventListener("change", (event) => {
+  if (event.target.matches('select[name="category"]')) syncCategoryFields();
+});
+syncCategoryFields();
 
 // 淺色／深色切換：以目前實際顯示的主題為準切換，選擇存在 localStorage（見 theme.js）。
 document.addEventListener("click", (event) => {

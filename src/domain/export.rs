@@ -78,6 +78,7 @@ mod tests {
             opened: m("2026-03"),
             closed: None,
             sort_order: 0,
+            symbol: None,
         }
     }
 
@@ -92,11 +93,13 @@ mod tests {
                 month: m("2026-04"),
                 note: None,
                 entries: vec![(1, 500), (2, -20)],
+                holdings: Default::default(),
             },
             SnapshotData {
                 month: m("2026-03"),
                 note: None,
                 entries: vec![(2, 1_000)],
+                holdings: Default::default(),
             },
         ];
         let csv = to_csv(&accounts, &snapshots);

@@ -240,16 +240,15 @@ No real financial data belongs in this repository. Tests use only the fictional 
 
 ## Roadmap
 
-Done: accounts, monthly snapshots, snapshot view, spreadsheet import, export/import, styling with a dark mode, allocation and trend charts.
+Done: accounts, monthly snapshots, snapshot view, spreadsheet import, export/import, styling with a dark mode, allocation and trend charts,
+month-over-month changes, largest movers, per-account history, and investment holdings (shares and cost basis, splitting each change into money put in and market movement).
 
 Planned:
 
-- **Analysis**: a dashboard with month-over-month changes, per-account history and a month-over-month table.
-- **Advanced**:
-  - Investment holdings valued at daily closing prices.
-  - Crypto amounts (BTC in sats) converted to dollars.
-  - Debt details such as interest rate and payoff date.
-  - Monthly reminders.
+- Daily Taiwan stock closing prices, used to prefill amounts as shares × closing price.
+- Crypto amounts (BTC in sats) converted to New Taiwan dollars.
+- Debt details such as interest rate, payoff date and payment-day reminders.
+- Monthly reminders, with optional push notifications.
 
 ## License
 

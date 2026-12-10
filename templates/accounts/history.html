@@ -16,6 +16,7 @@
 
 <dl class="account-meta">
   <div><dt>分類</dt><dd>{{ kind }}・{{ category }}</dd></div>
+  {% if let Some(sym) = symbol %}<div><dt>標的</dt><dd>{{ sym }}</dd></div>{% endif %}
   {% if let Some(i) = institution %}<div><dt>機構</dt><dd>{{ i }}</dd></div>{% endif %}
   <div><dt>開立月份</dt><dd>{{ opened }}</dd></div>
   {% if let Some(c) = closed %}<div><dt>封存月份</dt><dd>{{ c }}</dd></div>{% endif %}
@@ -32,6 +33,9 @@
             aria-label="{{ name }}的逐月金額折線圖，數值見下方表格"></canvas>
   </div>
   <p class="hint">沒有快照或沒有金額的月份，折線在該處斷開。</p>
+  {% if symbol.is_some() %}
+  <p class="hint">實際投入 = 投入成本的差；市值變動 = 金額差 − 實際投入。兩張快照都有金額與持股時才計算。</p>
+  {% endif %}
   {% else %}
   <p class="hint">至少要有兩個月份有金額才能畫出走勢。</p>
   {% endif %}
@@ -46,27 +50,53 @@
         <th>月份</th>
         <th class="num" data-series="1" data-label="{{ name }}">金額</th>
         <th class="num">較上月快照</th>
+        {% if symbol.is_some() %}
+        <th class="num">股數</th>
+        <th class="num">投入成本</th>
+        <th class="num">平均成本</th>
+        <th class="num">未實現損益</th>
+        <th class="num">實際投入</th>
+        <th class="num">市值變動</th>
+        {% endif %}
       </tr>
     </thead>
     <tbody>
       {% for r in rows %}
       {% match r.view %}
-      {% when RowView::Amount with { value, amount, change } %}
+      {% when RowView::Amount(a) %}
       <tr data-value data-month="{{ r.month }}">
         <td><a href="/snapshots/{{ r.month }}">{{ r.month }}</a></td>
-        <td class="num{% if amount.negative %} negative{% endif %}" data-value="{{ value }}">{{ amount.text }}</td>
-        <td class="num change">{% if let Some(c) = change %}{{ c.text }}{% else %}—{% endif %}</td>
+        <td class="num{% if a.amount.negative %} negative{% endif %}" data-value="{{ a.value }}">{{ a.amount.text }}</td>
+        <td class="num change">{% if let Some(c) = a.change %}{{ c.text }}{% else %}—{% endif %}</td>
+        {% if symbol.is_some() %}
+        {% if let Some(h) = a.holding %}
+        <td class="num">{{ h.quantity }}</td>
+        <td class="num">{{ h.cost }}</td>
+        <td class="num">{{ h.average }}</td>
+        <td class="num">{{ h.unrealized.text }}</td>
+        {% else %}
+        <td class="num" colspan="4"><span class="badge">持股未填</span></td>
+        {% endif %}
+        {% if let Some((invested, market)) = a.flow %}
+        <td class="num change">{{ invested.text }}</td>
+        <td class="num change">{{ market.text }}</td>
+        {% else %}
+        <td class="num change">—</td>
+        <td class="num change">—</td>
+        {% endif %}
+        {% endif %}
       </tr>
       {% when RowView::Badge(label) %}
       <tr data-value data-month="{{ r.month }}">
         <td><a href="/snapshots/{{ r.month }}">{{ r.month }}</a></td>
         <td class="num"><span class="badge">{{ label }}</span></td>
         <td class="num change">—</td>
+        {% if symbol.is_some() %}<td colspan="6"></td>{% endif %}
       </tr>
       {% when RowView::NoSnapshot %}
       <tr data-value data-month="{{ r.month }}" class="no-snapshot">
         <td>{{ r.month }}</td>
-        <td colspan="2" class="hint">沒有快照</td>
+        <td colspan="{% if symbol.is_some() %}8{% else %}2{% endif %}" class="hint">沒有快照</td>
       </tr>
       {% endmatch %}
       {% endfor %}

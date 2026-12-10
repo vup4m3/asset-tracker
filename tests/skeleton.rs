@@ -25,7 +25,15 @@ async fn migrations_create_tables() {
     .fetch_all(&pool)
     .await
     .unwrap();
-    assert_eq!(tables, ["accounts", "snapshot_entries", "snapshots"]);
+    assert_eq!(
+        tables,
+        [
+            "accounts",
+            "snapshot_entries",
+            "snapshot_holdings",
+            "snapshots"
+        ]
+    );
 }
 
 #[tokio::test]

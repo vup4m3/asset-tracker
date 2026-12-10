@@ -1,6 +1,6 @@
 {
   "db_name": "SQLite",
-  "query": "INSERT INTO accounts (name, kind, category, institution, status, sort_order, created_at, closed_at)\n             VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+  "query": "INSERT INTO accounts (name, kind, category, institution, status, sort_order, created_at, closed_at, symbol)\n             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
   "describe": {
     "columns": [
       {
@@ -16,11 +16,11 @@
       }
     ],
     "parameters": {
-      "Right": 8
+      "Right": 9
     },
     "nullable": [
       false
     ]
   },
-  "hash": "6e78e6379315b43a247d4bae991e79926a80e019202dde2b3bc46c25da8c0ae3"
+  "hash": "487b157935b278a74dddbe677300a7d5b1ac6bfce91b9076e7e3affc794f360c"
 }

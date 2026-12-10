@@ -14,9 +14,10 @@ use crate::db;
 use crate::db::snapshots::Snapshot;
 use crate::domain::account::Account;
 use crate::domain::form::FieldErrors;
+use crate::domain::holding::Holding;
 use crate::domain::money::format_amount;
 use crate::domain::month::Month;
-use crate::domain::snapshot::{self, Mode};
+use crate::domain::snapshot::{self, EntryInput, FormRow, Mode};
 use crate::error::AppError;
 use crate::AppState;
 
@@ -29,6 +30,22 @@ struct EntryRow {
     reference: Option<String>,
     unfilled: bool,
     error: Option<String>,
+    /// 有標的的帳戶：股數與投入成本兩格
+    holding: Option<HoldingFields>,
+}
+
+/// 持股的一格（股數或投入成本）。
+struct HoldingInput {
+    field: String,
+    value: String,
+    reference: Option<String>,
+    error: Option<String>,
+}
+
+struct HoldingFields {
+    symbol: String,
+    quantity: HoldingInput,
+    cost: HoldingInput,
 }
 
 struct EntryGroup {
@@ -64,9 +81,17 @@ impl Fields {
 /// 組表單所需的資料。
 struct Context {
     accounts: Vec<Account>,
-    /// 本快照已有的金額（新增時為空）
+    /// 本快照已有的金額與持股（新增時為空）
     existing: HashMap<i64, i64>,
-    reference: Option<(Month, HashMap<i64, i64>)>,
+    existing_holdings: HashMap<i64, Holding>,
+    reference: Option<Reference>,
+}
+
+/// 上月快照的金額與持股。
+struct Reference {
+    month: Month,
+    amounts: HashMap<i64, i64>,
+    holdings: HashMap<i64, Holding>,
 }
 
 impl Context {
@@ -76,21 +101,29 @@ impl Context {
         snapshot: Option<&Snapshot>,
     ) -> Result<Self, AppError> {
         let accounts = db::accounts::list(&state.pool).await?;
-        let existing = match snapshot {
-            Some(s) => db::snapshots::entries(&state.pool, s.id).await?,
-            None => HashMap::new(),
+        let (existing, existing_holdings) = match snapshot {
+            Some(s) => (
+                db::snapshots::entries(&state.pool, s.id).await?,
+                db::snapshots::holdings(&state.pool, s.id).await?,
+            ),
+            None => (HashMap::new(), HashMap::new()),
         };
         let all = db::snapshots::list(&state.pool).await?;
         let months: Vec<Month> = all.iter().map(|s| s.month).collect();
         let reference = match snapshot::reference_month(month, &months)
             .and_then(|m| all.iter().find(|s| s.month == m))
         {
-            Some(r) => Some((r.month, db::snapshots::entries(&state.pool, r.id).await?)),
+            Some(r) => Some(Reference {
+                month: r.month,
+                amounts: db::snapshots::entries(&state.pool, r.id).await?,
+                holdings: db::snapshots::holdings(&state.pool, r.id).await?,
+            }),
             None => None,
         };
         Ok(Self {
             accounts,
             existing,
+            existing_holdings,
             reference,
         })
     }
@@ -99,40 +132,83 @@ impl Context {
         snapshot::form_accounts(month, &self.accounts, |id| self.existing.contains_key(&id))
     }
 
-    fn row_ids(&self, month: Month) -> Vec<i64> {
-        self.rows(month).iter().map(|a| a.id).collect()
+    fn form_rows(&self, month: Month) -> Vec<FormRow> {
+        self.rows(month)
+            .iter()
+            .map(|a| FormRow {
+                id: a.id,
+                has_symbol: a.symbol.is_some(),
+            })
+            .collect()
     }
 
-    /// 已有金額，作為編輯表單的初始值。
-    fn existing_values(&self) -> HashMap<i64, String> {
-        self.existing
+    /// 已有金額與持股，作為編輯表單的初始值。
+    fn existing_values(&self) -> HashMap<i64, EntryInput> {
+        let mut values: HashMap<i64, EntryInput> = self
+            .existing
             .iter()
-            .map(|(&id, &v)| (id, format_amount(v)))
-            .collect()
+            .map(|(&id, &v)| {
+                (
+                    id,
+                    EntryInput {
+                        amount: format_amount(v),
+                        ..Default::default()
+                    },
+                )
+            })
+            .collect();
+        for (&id, h) in &self.existing_holdings {
+            let v = values.entry(id).or_default();
+            v.quantity = format_amount(h.quantity);
+            v.cost = format_amount(h.cost);
+        }
+        values
     }
 
     fn fields(
         &self,
         month: Month,
         mode: Mode,
-        values: &HashMap<i64, String>,
+        values: &HashMap<i64, EntryInput>,
         note: String,
         errors: FieldErrors,
     ) -> Fields {
         let mut groups: Vec<EntryGroup> = Vec::new();
+        let empty = EntryInput::default();
         for a in self.rows(month) {
             let field = snapshot::field_name(a.id);
+            let value = values.get(&a.id).unwrap_or(&empty);
+            let reference_holding = self.reference.as_ref().and_then(|r| r.holdings.get(&a.id));
+            let input = |field: String, value: &str, reference: Option<i64>| HoldingInput {
+                error: errors.get(&field).map(str::to_string),
+                field,
+                value: value.to_string(),
+                reference: reference.map(format_amount),
+            };
             let row = EntryRow {
                 name: a.name.clone(),
-                value: values.get(&a.id).cloned().unwrap_or_default(),
+                value: value.amount.clone(),
                 reference: self
                     .reference
                     .as_ref()
-                    .and_then(|(_, r)| r.get(&a.id))
+                    .and_then(|r| r.amounts.get(&a.id))
                     .map(|&v| format_amount(v)),
                 unfilled: mode == Mode::Edit && !self.existing.contains_key(&a.id),
                 error: errors.get(&field).map(str::to_string),
                 field,
+                holding: a.symbol.as_ref().map(|symbol| HoldingFields {
+                    symbol: symbol.clone(),
+                    quantity: input(
+                        snapshot::quantity_field(a.id),
+                        &value.quantity,
+                        reference_holding.map(|h| h.quantity),
+                    ),
+                    cost: input(
+                        snapshot::cost_field(a.id),
+                        &value.cost,
+                        reference_holding.map(|h| h.cost),
+                    ),
+                }),
             };
             let label = a.category.as_str();
             match groups.last_mut() {
@@ -146,7 +222,7 @@ impl Context {
         Fields {
             notice: None,
             existing_link: None,
-            reference: self.reference.as_ref().map(|(m, _)| m.to_string()),
+            reference: self.reference.as_ref().map(|r| r.month.to_string()),
             require_all: mode == Mode::New,
             groups,
             note,
@@ -161,7 +237,7 @@ impl Context {
 struct Submitted {
     month: String,
     note: String,
-    inputs: HashMap<i64, String>,
+    inputs: HashMap<i64, EntryInput>,
 }
 
 impl Submitted {
@@ -172,8 +248,8 @@ impl Submitted {
                 "month" => s.month = value,
                 "note" => s.note = value,
                 _ => {
-                    if let Some(id) = snapshot::parse_field_name(&key) {
-                        s.inputs.insert(id, value);
+                    if let Some((field, id)) = snapshot::parse_field_name(&key) {
+                        s.inputs.entry(id).or_default().set(field, value);
                     }
                 }
             }
@@ -202,7 +278,7 @@ enum NewTarget {
     Ready {
         month: Month,
         ctx: Context,
-        rows: Vec<i64>,
+        rows: Vec<FormRow>,
     },
     Blocked(Fields),
 }
@@ -219,7 +295,7 @@ async fn new_target(state: &AppState, raw_month: &str) -> Result<NewTarget, AppE
         return Ok(NewTarget::Blocked(f));
     }
     let ctx = Context::load(state, month, None).await?;
-    let rows = ctx.row_ids(month);
+    let rows = ctx.form_rows(month);
     if rows.is_empty() {
         return Ok(NewTarget::Blocked(Fields::blocked(format!(
             "{month} 沒有存續的帳戶，請先到帳戶頁新增帳戶或調整開立月份。"
@@ -341,7 +417,7 @@ pub async fn update(
     let snap = load(&state, &raw_month).await?;
     let s = Submitted::from_pairs(pairs);
     let ctx = Context::load(&state, snap.month, Some(&snap)).await?;
-    let rows = ctx.row_ids(snap.month);
+    let rows = ctx.form_rows(snap.month);
     match snapshot::validate_entries(Mode::Edit, &rows, &s.inputs, &s.note) {
         Ok(draft) => {
             db::snapshots::update(&state.pool, snap.id, &draft).await?;

@@ -7,6 +7,7 @@ pub mod change;
 pub mod export;
 pub mod form;
 pub mod history;
+pub mod holding;
 pub mod money;
 pub mod month;
 pub mod snapshot;
