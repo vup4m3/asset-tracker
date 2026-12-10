@@ -20,6 +20,9 @@
 
   <div class="snapshot-main">
     {% if let Some(v) = view %}
+    {% if let Some(m) = pending %}
+    <p class="notice">本月（{{ m }}）還沒有快照。<a href="/snapshots/new">新增 {{ m }} 快照</a></p>
+    {% endif %}
     <div class="page-head">
       <h1>{{ v.month }} 快照</h1>
       <nav class="pager">
@@ -39,6 +42,26 @@
       <div class="kpi"><dt>負債比</dt><dd class="num">{{ v.debt_ratio }}</dd>
         {%- if let Some(c) = v.totals_change %}{% if let Some(r) = c.debt_ratio %}<dd class="delta">較 {{ c.month }} <span class="num">{{ r }}</span></dd>{% endif %}{% endif %}</div>
     </dl>
+
+    {% if !v.movers.is_empty() %}
+    {% if let Some(c) = v.totals_change %}
+    <section class="card movers">
+      <h2>主要變動 <span class="hint">較 {{ c.month }}</span></h2>
+      <table class="movers-table">
+        <tbody>
+          {% for m in v.movers %}
+          <tr>
+            <td><a href="/accounts/{{ m.id }}">{{ m.name }}</a></td>
+            <td class="hint">{{ m.category }}</td>
+            <td class="num">{{ m.change.text }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <p class="hint">兩張快照都有金額的帳戶中，差額最大的 {{ v.movers.len() }} 個。<a href="/trends">看趨勢 ›</a></p>
+    </section>
+    {% endif %}
+    {% endif %}
 
     {% if !v.donuts.is_empty() %}
     <section class="card allocation">

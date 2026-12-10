@@ -15,12 +15,18 @@ fn total(body: &str, label: &str) -> String {
     rest[value_start..value_end].to_string()
 }
 
+/// 試算表區塊（左資產、右債務）。
+fn sheet(body: &str) -> &str {
+    &body[body.find("<div class=\"sheet\">").expect("sheet")..]
+}
+
 /// 擷取某列（帳戶名稱或「xx合計」）右側的金額。
 fn row_amount(body: &str, label: &str) -> String {
-    let start = body
+    let rest = sheet(body);
+    let start = rest
         .find(&format!(">{label}</"))
         .unwrap_or_else(|| panic!("{label}"));
-    let rest = &body[start..];
+    let rest = &rest[start..];
     let td = rest.find("<td class=\"num").unwrap();
     let value_start = td + rest[td..].find('>').unwrap() + 1;
     let value_end = value_start + rest[value_start..].find("</td>").unwrap();
@@ -223,10 +229,11 @@ async fn shows_investment_positions_in_display_order() {
 
 /// 擷取某列（帳戶名稱或「xx合計」）的「較上月」欄。
 fn row_change(body: &str, label: &str) -> String {
-    let start = body
+    let rest = sheet(body);
+    let start = rest
         .find(&format!(">{label}</"))
         .unwrap_or_else(|| panic!("{label}"));
-    let rest = &body[start..];
+    let rest = &rest[start..];
     let end = rest.find("</tr>").unwrap();
     let row = &rest[..end];
     let td = row
@@ -326,4 +333,63 @@ async fn closed_and_new_accounts_are_not_treated_as_zero() {
     assert_eq!(row_change(&body, "己銀行定存"), "新列入");
     // 小計差異照實包含新列入的金額
     assert_eq!(row_change(&body, "存款合計"), "+25,144");
+}
+
+#[tokio::test]
+async fn shows_largest_changes() {
+    let pool = pool().await;
+    import_excel(&pool).await;
+    let (_, body) = get(&pool, "/snapshots/2026-07").await;
+    let start = body.find("<h2>主要變動").expect("主要變動");
+    let card = &body[start..start + body[start..].find("</section>").unwrap()];
+    assert!(card.contains("較 2026-06"));
+    let order: Vec<usize> = [
+        "甲銀行信用卡",
+        "-15,360",
+        "個股A",
+        "-14,100",
+        "台股ETF",
+        "-12,850",
+        "信用貸款",
+        "-4,860",
+        "甲銀行活存",
+        "-3,913",
+    ]
+    .iter()
+    .map(|t| card.find(t).unwrap_or_else(|| panic!("{t}: {card}")))
+    .collect();
+    assert!(order.windows(2).all(|w| w[0] < w[1]), "{card}");
+    assert!(!card.contains("丙銀行活存"), "只列 5 個");
+
+    // 第一張快照沒有上月快照
+    let (_, body) = get(&pool, "/snapshots/2026-03").await;
+    assert!(!body.contains("主要變動"));
+}
+
+#[tokio::test]
+async fn home_prompts_for_current_month() {
+    use asset_tracker::domain::month::{Month, TAIPEI_UTC_OFFSET_SECS};
+    let pool = pool().await;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    let current = Month::from_unix_secs(now, TAIPEI_UTC_OFFSET_SECS);
+    let prompt = format!("本月（{current}）還沒有快照");
+
+    // 沒有任何快照時顯示開始使用的說明，不重複提示
+    let (_, body) = get(&pool, "/").await;
+    assert!(!body.contains(&prompt));
+
+    let id = create(&pool, "活存", "deposit", &current.prev().to_string()).await;
+    common::snapshot(&pool, &current.prev().last_day(), &[id]).await;
+    let (_, body) = get(&pool, "/").await;
+    assert!(body.contains(&prompt), "{body}");
+    // 只在首頁提示
+    let (_, body) = get(&pool, &format!("/snapshots/{}", current.prev())).await;
+    assert!(!body.contains(&prompt));
+
+    common::snapshot(&pool, &current.last_day(), &[id]).await;
+    let (_, body) = get(&pool, "/").await;
+    assert!(!body.contains("還沒有快照"));
 }

@@ -29,6 +29,14 @@ pub fn account_change(current: Option<i64>, previous: Option<i64>) -> Option<Acc
     }
 }
 
+/// 主要變動：依差額絕對值由大到小取前 `n` 個；差額為 0 者不列入，同值維持輸入順序。
+pub fn largest_changes<T>(items: impl IntoIterator<Item = (T, i64)>, n: usize) -> Vec<(T, i64)> {
+    let mut items: Vec<(T, i64)> = items.into_iter().filter(|&(_, d)| d != 0).collect();
+    items.sort_by_key(|&(_, d)| std::cmp::Reverse(d.unsigned_abs()));
+    items.truncate(n);
+    items
+}
+
 /// 兩張快照的彙總比較。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Comparison {
@@ -90,6 +98,17 @@ mod tests {
             Some(AccountChange::Missing { previous: -5 })
         );
         assert_eq!(account_change(None, None), None);
+    }
+
+    #[test]
+    fn largest_changes_by_magnitude() {
+        let items = [("a", 10), ("b", -300), ("c", 0), ("d", 300), ("e", -5)];
+        assert_eq!(
+            largest_changes(items, 3),
+            [("b", -300), ("d", 300), ("a", 10)]
+        );
+        assert_eq!(largest_changes([("c", 0)], 5), []);
+        assert_eq!(largest_changes([("x", i64::MIN)], 1), [("x", i64::MIN)]);
     }
 
     #[test]

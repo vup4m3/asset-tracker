@@ -699,7 +699,8 @@ table.sheet-block tfoot td {
   background: var(--surface-2);
 }
 
-table.sheet-block td.num {
+table.sheet-block td.num,
+table.sheet-block th.num {
   text-align: right;
 }
 
@@ -954,14 +955,21 @@ ul.plain li {
 /* ---------- 月差異 ---------- */
 
 /* 差異不以紅綠表示好壞（債務減少是好事、資產減少不是），只用正負號 */
-.kpi dd.delta {
+.kpi dd.delta,
+.kpi.accent dd.delta {
   margin-top: 0.25rem;
   font-size: 0.85rem;
   font-weight: 400;
   color: var(--muted);
 }
 
+/* 固定數字欄寬，讓各分類區塊的欄位上下對齊 */
+table.sheet-block td.num {
+  width: 8rem;
+}
+
 table.sheet-block .change {
+  width: 7rem;
   color: var(--muted);
   font-size: 0.9em;
   white-space: nowrap;
@@ -1002,4 +1010,26 @@ table.sheet-block tbody td a {
 table.sheet-block tbody td a:hover {
   color: var(--accent);
   text-decoration: underline;
+}
+
+/* ---------- 主要變動 ---------- */
+
+.movers h2 .hint {
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+table.movers-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+table.movers-table td {
+  padding: 0.35rem 0.6rem;
+  border-bottom: 1px solid var(--border);
+}
+
+table.movers-table td.num {
+  text-align: right;
+  white-space: nowrap;
 }

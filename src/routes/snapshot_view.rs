@@ -8,12 +8,12 @@ use axum::http::StatusCode;
 use axum::response::Response;
 
 use super::snapshots::load;
-use super::{render, Amount};
+use super::{current_month, render, Amount};
 use crate::db;
 use crate::db::snapshots::Snapshot;
 use crate::domain::account::{Account, Category, Kind};
 use crate::domain::allocation::{breakdown, Allocation};
-use crate::domain::change::{account_change, AccountChange, Comparison};
+use crate::domain::change::{account_change, largest_changes, AccountChange, Comparison};
 use crate::domain::money::{format_amount, format_percent, format_points};
 use crate::domain::month::Month;
 use crate::domain::snapshot;
@@ -80,6 +80,17 @@ struct SliceView {
     share: String,
 }
 
+/// 主要變動的一列。
+struct Mover {
+    id: i64,
+    name: String,
+    category: &'static str,
+    change: Amount,
+}
+
+/// 「主要變動」卡片列出的帳戶數。
+const MOVERS: usize = 5;
+
 struct SnapshotView {
     month: String,
     note: Option<String>,
@@ -88,6 +99,8 @@ struct SnapshotView {
     next: Option<String>,
     unfilled: usize,
     totals_change: Option<TotalsChange>,
+    /// 與上月快照相比，差額最大的帳戶
+    movers: Vec<Mover>,
     sides: Vec<Side>,
     assets: Amount,
     liabilities: Amount,
@@ -118,6 +131,8 @@ struct MonthLink {
 struct ViewPage {
     months: Vec<MonthLink>,
     view: Option<SnapshotView>,
+    /// 首頁：本月（台北時間）還沒有快照時為本月，提示新增
+    pending: Option<String>,
 }
 
 async fn build(
@@ -163,6 +178,26 @@ async fn build(
         current: summary,
         previous: p.summary,
     });
+    let movers = match &previous {
+        Some(p) => largest_changes(
+            shown.iter().filter_map(|&a| {
+                match account_change(entries.get(&a.id).copied(), p.entries.get(&a.id).copied()) {
+                    Some(AccountChange::Delta(d)) => Some((a, d)),
+                    _ => None,
+                }
+            }),
+            MOVERS,
+        )
+        .into_iter()
+        .map(|(a, d)| Mover {
+            id: a.id,
+            name: a.name.clone(),
+            category: a.category.as_str(),
+            change: Amount::signed(d),
+        })
+        .collect(),
+        None => Vec::new(),
+    };
     let ctx = BlockContext {
         shown: &shown,
         entries: &entries,
@@ -249,6 +284,7 @@ async fn build(
         prev: prev_month.map(|m| m.to_string()),
         next: snapshot::next_month(snap.month, &months).map(|m| m.to_string()),
         unfilled: unfilled.len(),
+        movers,
         totals_change: comparison.zip(prev_month).map(|(c, m)| TotalsChange {
             month: m.to_string(),
             net_worth: Amount::signed(c.net_worth()),
@@ -339,8 +375,11 @@ pub async fn home(State(state): State<AppState>) -> Result<Response, AppError> {
         Some(latest) => Some(build(&state, latest, &all).await?),
         None => None,
     };
+    let current = current_month();
     let page = ViewPage {
         months: month_links(&all, all.first().map(|s| s.month)),
+        pending: (!all.is_empty() && !all.iter().any(|s| s.month == current))
+            .then(|| current.to_string()),
         view,
     };
     render(StatusCode::OK, &page)
@@ -355,6 +394,7 @@ pub async fn show(
     let page = ViewPage {
         months: month_links(&all, Some(snap.month)),
         view: Some(build(&state, &snap, &all).await?),
+        pending: None,
     };
     render(StatusCode::OK, &page)
 }
