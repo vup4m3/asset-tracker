@@ -12,7 +12,9 @@ use crate::db;
 use crate::domain::account::{
     self, Account, AccountFacts, AccountInput, Category, Direction, Kind,
 };
+use crate::domain::debt::{rate_number, DebtInput};
 use crate::domain::form::FieldErrors;
+use crate::domain::money::format_amount;
 use crate::error::AppError;
 use crate::AppState;
 
@@ -164,6 +166,12 @@ pub struct AccountForm {
     opened: String,
     #[serde(default)]
     symbol: String,
+    #[serde(default)]
+    rate: String,
+    #[serde(default)]
+    payment: String,
+    #[serde(default)]
+    due_day: String,
 }
 
 impl AccountForm {
@@ -174,6 +182,11 @@ impl AccountForm {
             institution: &self.institution,
             opened: &self.opened,
             symbol: &self.symbol,
+            debt: DebtInput {
+                rate: &self.rate,
+                payment: &self.payment,
+                due_day: &self.due_day,
+            },
         }
     }
 
@@ -184,6 +197,9 @@ impl AccountForm {
             institution: a.institution.clone().unwrap_or_default(),
             opened: a.opened.to_string(),
             symbol: a.symbol.clone().unwrap_or_default(),
+            rate: a.debt.rate.map(rate_number).unwrap_or_default(),
+            payment: a.debt.payment.map(format_amount).unwrap_or_default(),
+            due_day: a.debt.due_day.map(|d| d.to_string()).unwrap_or_default(),
         }
     }
 }

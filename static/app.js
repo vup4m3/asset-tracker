@@ -23,8 +23,8 @@ function syncCategoryFields() {
   const select = document.querySelector('select[name="category"]');
   if (!select) return;
   document.querySelectorAll("[data-show-for-category]").forEach((field) => {
-    const input = field.querySelector("input");
-    const keep = field.querySelector(".error") || (input && input.value.trim() !== "");
+    const filled = [...field.querySelectorAll("input")].some((i) => i.value.trim() !== "");
+    const keep = field.querySelector(".error") || filled;
     const categories = field.dataset.showForCategory.split(" ");
     field.hidden = !keep && !categories.includes(select.value);
   });

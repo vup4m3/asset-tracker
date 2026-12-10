@@ -52,9 +52,11 @@ pub async fn replace_all(pool: &SqlitePool, backup: &ValidBackup) -> Result<(), 
         };
         let created_at = a.opened.first_day();
         let closed_at = a.closed.map(|c| c.first_day());
+        let due_day = a.debt.due_day.map(i64::from);
         let id = sqlx::query_scalar!(
-            "INSERT INTO accounts (name, kind, category, institution, status, sort_order, created_at, closed_at, symbol)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
+            "INSERT INTO accounts (name, kind, category, institution, status, sort_order, created_at, closed_at, symbol,
+                                   interest_rate, monthly_payment, due_day)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id",
             a.name,
             kind,
             category,
@@ -63,7 +65,10 @@ pub async fn replace_all(pool: &SqlitePool, backup: &ValidBackup) -> Result<(), 
             a.sort_order,
             created_at,
             closed_at,
-            a.symbol
+            a.symbol,
+            a.debt.rate,
+            a.debt.payment,
+            due_day
         )
         .fetch_one(&mut *tx)
         .await?;

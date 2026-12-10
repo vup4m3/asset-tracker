@@ -7,6 +7,8 @@ use axum::response::Response;
 
 use super::{render, Amount};
 use crate::db;
+use crate::domain::account::{Account, Kind};
+use crate::domain::debt;
 use crate::domain::history::{account_history, Entry};
 use crate::domain::holding::{format_average_cost, unrealized, Unit};
 use crate::domain::money::format_amount;
@@ -47,6 +49,40 @@ struct Row {
     view: RowView,
 }
 
+/// 債務帳戶的還款條件與預估還清日。
+struct DebtView {
+    rate: Option<String>,
+    payment: Option<String>,
+    due_day: Option<String>,
+    /// 預估還清日；沒有每月應繳或沒有金額時為說明文字
+    payoff: String,
+}
+
+fn debt_view(account: &Account, amounts: &[(Month, i64)]) -> Option<DebtView> {
+    let terms = account.debt;
+    if account.kind() != Kind::Liability || account.is_closed() || terms.is_empty() {
+        return None;
+    }
+    let payoff = match (amounts.last(), terms.payment) {
+        (_, None) => "填寫每月應繳後可估算".to_string(),
+        (None, Some(_)) => "還沒有任何快照金額，無法估算".to_string(),
+        (Some(&(month, balance)), Some(_)) => match debt::payoff(balance, month, terms) {
+            Some(p) => format!(
+                "{}（依 {month} 的金額 {} 逐月模擬）",
+                p.describe(),
+                format_amount(balance)
+            ),
+            None => String::new(),
+        },
+    };
+    Some(DebtView {
+        rate: terms.rate.map(debt::format_rate),
+        payment: terms.payment.map(format_amount),
+        due_day: terms.due_day.map(debt::describe_due_day),
+        payoff,
+    })
+}
+
 #[derive(Template)]
 #[template(path = "accounts/history.html")]
 struct HistoryPage {
@@ -64,6 +100,7 @@ struct HistoryPage {
     rows: Vec<Row>,
     /// 有金額的月份數；至少 2 個才畫折線
     with_amount: usize,
+    debt: Option<DebtView>,
 }
 
 pub async fn page(
@@ -114,6 +151,7 @@ pub async fn page(
             },
         })
         .collect();
+    let debt = debt_view(&account, &amounts);
     render(
         StatusCode::OK,
         &HistoryPage {
@@ -127,6 +165,7 @@ pub async fn page(
             opened: account.opened.to_string(),
             closed: account.closed.map(|m| m.to_string()),
             with_amount: amounts.len(),
+            debt,
             rows,
             name: account.name,
         },

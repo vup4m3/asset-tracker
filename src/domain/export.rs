@@ -79,6 +79,7 @@ mod tests {
             closed: None,
             sort_order: 0,
             symbol: None,
+            debt: Default::default(),
         }
     }
 

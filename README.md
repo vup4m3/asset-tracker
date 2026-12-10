@@ -246,11 +246,11 @@ No real financial data belongs in this repository. Tests use only the fictional 
 Done: accounts, monthly snapshots, snapshot view, spreadsheet import, export/import, styling with a dark mode, allocation and trend charts,
 month-over-month changes, largest movers, per-account history, and investment holdings (shares and cost basis, splitting each change into money put in and market movement),
 daily Taiwan stock closing prices that prefill amounts as shares × closing price,
-and BTC holdings in sats valued at the MAX BTC/TWD price (no wallet addresses or xpubs needed).
+BTC holdings in sats valued at the MAX BTC/TWD price (no wallet addresses or xpubs needed),
+and debt details (interest rate, monthly payment, estimated payoff month, and a home-page reminder from 3 days before each payment day).
 
 Planned:
 
-- Debt details such as interest rate, payoff date and payment-day reminders.
 - Monthly reminders, with optional push notifications.
 
 ## License

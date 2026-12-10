@@ -237,6 +237,7 @@ mod tests {
             closed: closed.map(m),
             sort_order,
             symbol: None,
+            debt: Default::default(),
         }
     }
 

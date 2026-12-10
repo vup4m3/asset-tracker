@@ -19,6 +19,9 @@
   </aside>
 
   <div class="snapshot-main">
+    {% for d in dues %}
+    <p class="notice">繳款提醒：<a href="/accounts/{{ d.id }}">{{ d.name }}</a> 的繳款日是 {{ d.date }}（{{ d.when }}）。</p>
+    {% endfor %}
     {% if let Some(v) = view %}
     {% if let Some(m) = pending %}
     <p class="notice">本月（{{ m }}）還沒有快照。<a href="/snapshots/new">新增 {{ m }} 快照</a></p>

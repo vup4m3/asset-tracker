@@ -40,6 +40,26 @@
       設定後，快照要一併填數量與投入成本；有標的的帳戶不能變更分類。</span>
   </label>
 
+  <fieldset class="debt" data-show-for-category="short-term-debt long-term-debt">
+    <legend>還款條件（選填，只記目前的值）</legend>
+    <label>
+      年利率（%）
+      <input name="rate" value="{{ form.rate }}" inputmode="decimal" autocomplete="off" placeholder="例：2.345">
+      {% if let Some(e) = errors.get("rate") %}<span class="error">{{ e }}</span>{% endif %}
+    </label>
+    <label>
+      每月應繳（元）
+      <input name="payment" value="{{ form.payment }}" inputmode="numeric" autocomplete="off">
+      {% if let Some(e) = errors.get("payment") %}<span class="error">{{ e }}</span>{% endif %}
+    </label>
+    <label>
+      繳款日（每月幾號）
+      <input name="due_day" value="{{ form.due_day }}" type="number" min="1" max="31" autocomplete="off">
+      {% if let Some(e) = errors.get("due_day") %}<span class="error">{{ e }}</span>{% endif %}
+    </label>
+    <span class="hint">填了每月應繳就會依最新金額估算還清月份；填了繳款日，首頁會在繳款日前 3 天到當天提醒（該月沒有這一天時為月底）。</span>
+  </fieldset>
+
   <label>
     機構（選填）
     <input name="institution" value="{{ form.institution }}" maxlength="50" list="institutions">

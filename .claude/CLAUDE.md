@@ -127,8 +127,11 @@ accounts (
   sort_order   INTEGER NOT NULL DEFAULT 0, -- 在同一分類內排序
   created_at   TEXT NOT NULL,              -- 開立月份，使用者指定，存該月 1 號（YYYY-MM-01）
   closed_at    TEXT,                       -- 封存月份（第一個不再存續的月份），存該月 1 號
-  symbol       TEXT                        -- 標的：台灣上市櫃代號（只限「投資」）；沒有則只記金額。
+  symbol       TEXT,                       -- 標的：台灣上市櫃代號（「投資」）或 BTC（「加密資產」）；沒有則只記金額。
                                            -- 有標的不能改分類；已有持股紀錄不能清除（可改代號）
+  interest_rate   INTEGER,                 -- 債務選填（只存目前值）：年利率，單位 0.001%（2.345% 存 2345）
+  monthly_payment INTEGER,                 -- 每月應繳（元，> 0）
+  due_day         INTEGER                  -- 繳款日 1～31，該月沒有則月底；資產帳戶三者皆為 NULL
 )
 
 snapshots (
@@ -266,8 +269,9 @@ price_fetches (source TEXT PRIMARY KEY, last_date, last_success_at, last_attempt
 - [x] 加密資產：手動輸入 BTC 數量（sats），以價格換算台幣。不得要求或儲存 xpub / 地址。
       「加密資產」帳戶標的可設 `BTC`，持股數量為 sats；價格取 MAX `btctwd` 最新成交價（每 BTC 元，整數，`domain::price::parse_price_rounded` 只進位一次），與台股同時抓；
       數量單位由分類決定（`domain::holding::Unit`：股／sats），平均成本 BTC 顯示每 BTC 元
-- [ ] 債務細節：利率、每月應繳、預估還清日；信用卡繳款日提醒。債務帳戶選填年利率（0.001%）、每月應繳、繳款日（1～31，該月沒有則月底），
+- [x] 債務細節：利率、每月應繳、預估還清日；信用卡繳款日提醒。債務帳戶選填年利率（0.001%）、每月應繳、繳款日（1～31，該月沒有則月底），
       存目前值不留歷史；預估還清日由最新金額逐月整數模擬，付不出利息顯示「以目前月付無法還清」；首頁於繳款日前 3 天到當天提示
+      （`domain::debt`；帳戶歷史頁「還款」卡片；完整備份 version 2 帳戶多三個選填欄位，資產帳戶帶這些欄位整批拒絕）
 - [ ] 每月填寫提醒：首頁提示已有；`NOTIFY_URL`（ntfy 相容，POST 純文字、`Title` 標頭）設定時推播：繳款日前 3 天、
       每月最後一天 20:00 本月仍無快照；`notifications_sent` 防重複，失敗下個整點重試、當天未成功放棄
 - [x] ~~匯出 CSV / Excel~~（由追加項目「匯出／匯入」取代）

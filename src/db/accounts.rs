@@ -3,6 +3,7 @@
 use sqlx::SqlitePool;
 
 use crate::domain::account::{Account, AccountFields, Category};
+use crate::domain::debt::DebtTerms;
 use crate::domain::month::Month;
 
 struct Row {
@@ -14,6 +15,9 @@ struct Row {
     created_at: String,
     closed_at: Option<String>,
     symbol: Option<String>,
+    interest_rate: Option<i64>,
+    monthly_payment: Option<i64>,
+    due_day: Option<i64>,
 }
 
 fn corrupt(what: String) -> sqlx::Error {
@@ -44,6 +48,11 @@ impl TryFrom<Row> for Account {
             closed,
             sort_order: r.sort_order,
             symbol: r.symbol,
+            debt: DebtTerms {
+                rate: r.interest_rate,
+                payment: r.monthly_payment,
+                due_day: r.due_day.and_then(|d| u32::try_from(d).ok()),
+            },
         })
     }
 }
@@ -52,7 +61,8 @@ impl TryFrom<Row> for Account {
 pub async fn list(pool: &SqlitePool) -> Result<Vec<Account>, sqlx::Error> {
     sqlx::query_as!(
         Row,
-        "SELECT id, name, category, institution, sort_order, created_at, closed_at, symbol
+        "SELECT id, name, category, institution, sort_order, created_at, closed_at, symbol,
+                interest_rate, monthly_payment, due_day
          FROM accounts ORDER BY sort_order, id"
     )
     .fetch_all(pool)
@@ -65,7 +75,8 @@ pub async fn list(pool: &SqlitePool) -> Result<Vec<Account>, sqlx::Error> {
 pub async fn get(pool: &SqlitePool, id: i64) -> Result<Option<Account>, sqlx::Error> {
     sqlx::query_as!(
         Row,
-        "SELECT id, name, category, institution, sort_order, created_at, closed_at, symbol
+        "SELECT id, name, category, institution, sort_order, created_at, closed_at, symbol,
+                interest_rate, monthly_payment, due_day
          FROM accounts WHERE id = ?",
         id
     )
@@ -107,18 +118,23 @@ pub async fn insert(pool: &SqlitePool, f: &AccountFields) -> Result<i64, sqlx::E
     let kind = f.category.kind().as_str();
     let category = f.category.as_str();
     let created_at = f.opened.first_day();
+    let due_day = f.debt.due_day.map(i64::from);
     let id = sqlx::query_scalar!(
-        "INSERT INTO accounts (name, kind, category, institution, sort_order, created_at, symbol)
+        "INSERT INTO accounts (name, kind, category, institution, sort_order, created_at, symbol,
+                               interest_rate, monthly_payment, due_day)
          VALUES (?1, ?2, ?3, ?4,
                  (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM accounts WHERE category = ?3),
-                 ?5, ?6)
+                 ?5, ?6, ?7, ?8, ?9)
          RETURNING id",
         f.name,
         kind,
         category,
         f.institution,
         created_at,
-        f.symbol
+        f.symbol,
+        f.debt.rate,
+        f.debt.payment,
+        due_day
     )
     .fetch_one(pool)
     .await?;
@@ -129,12 +145,16 @@ pub async fn insert(pool: &SqlitePool, f: &AccountFields) -> Result<i64, sqlx::E
 pub async fn update(pool: &SqlitePool, id: i64, f: &AccountFields) -> Result<(), sqlx::Error> {
     let category = f.category.as_str();
     let created_at = f.opened.first_day();
+    let due_day = f.debt.due_day.map(i64::from);
     sqlx::query!(
         "UPDATE accounts SET
              name = ?2,
              institution = ?3,
              created_at = ?4,
              symbol = ?6,
+             interest_rate = ?7,
+             monthly_payment = ?8,
+             due_day = ?9,
              sort_order = CASE WHEN category = ?5 THEN sort_order
                  ELSE (SELECT COALESCE(MAX(sort_order), -1) + 1 FROM accounts WHERE category = ?5) END,
              category = ?5
@@ -144,7 +164,10 @@ pub async fn update(pool: &SqlitePool, id: i64, f: &AccountFields) -> Result<(),
         f.institution,
         created_at,
         category,
-        f.symbol
+        f.symbol,
+        f.debt.rate,
+        f.debt.payment,
+        due_day
     )
     .execute(pool)
     .await?;

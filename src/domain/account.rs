@@ -1,6 +1,7 @@
 //! 帳戶：種類、分類，以及新增／編輯／封存／取消封存／刪除的規則。
 //! 名詞定義見 GLOSSARY.md，規則見 docs/adr/0001。
 
+use super::debt::{self, DebtInput, DebtTerms};
 use super::form::FieldErrors;
 use super::holding::parse_symbol;
 use super::month::Month;
@@ -120,6 +121,8 @@ pub struct Account {
     pub sort_order: i64,
     /// 標的代號；`None` 表示只記金額
     pub symbol: Option<String>,
+    /// 還款條件（只有債務帳戶會有值）
+    pub debt: DebtTerms,
 }
 
 impl Account {
@@ -147,6 +150,8 @@ pub struct AccountInput<'a> {
     /// `YYYY-MM`
     pub opened: &'a str,
     pub symbol: &'a str,
+    /// 債務帳戶的還款條件；資產帳戶忽略
+    pub debt: DebtInput<'a>,
 }
 
 /// 驗證通過的帳戶欄位。
@@ -157,6 +162,7 @@ pub struct AccountFields {
     pub institution: Option<String>,
     pub opened: Month,
     pub symbol: Option<String>,
+    pub debt: DebtTerms,
 }
 
 /// 驗證時需要、只能從資料庫得知的事實。
@@ -269,6 +275,11 @@ fn validate(
         }
     }
 
+    let debt = match category.map(Category::kind) {
+        Some(Kind::Liability) => debt::validate(input.debt, &mut errors),
+        _ => DebtTerms::default(),
+    };
+
     match (category, opened) {
         (Some(category), Some(opened)) => errors.into_result(AccountFields {
             name,
@@ -276,6 +287,7 @@ fn validate(
             institution: (!institution.is_empty()).then(|| institution.to_string()),
             opened,
             symbol,
+            debt,
         }),
         _ => Err(errors),
     }
@@ -392,6 +404,7 @@ mod tests {
             closed: closed.map(m),
             sort_order: 0,
             symbol: None,
+            debt: Default::default(),
         }
     }
 
@@ -402,6 +415,7 @@ mod tests {
             institution: "",
             opened,
             symbol: "",
+            debt: Default::default(),
         }
     }
 

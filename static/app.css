@@ -1069,3 +1069,18 @@ table.entries .market {
   align-items: center;
   gap: 0.5rem;
 }
+
+/* 帳戶表單：債務的還款條件 */
+.form fieldset.debt {
+  display: grid;
+  gap: 0.9rem;
+  margin: 0;
+  padding: 0.75rem 1rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.form fieldset.debt legend {
+  padding: 0 0.25rem;
+  color: var(--muted);
+}

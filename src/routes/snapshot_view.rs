@@ -8,12 +8,13 @@ use axum::http::StatusCode;
 use axum::response::Response;
 
 use super::snapshots::load;
-use super::{current_month, render, Amount};
+use super::{current_month, now_local, render, Amount};
 use crate::db;
 use crate::db::snapshots::Snapshot;
 use crate::domain::account::{Account, Category, Kind};
 use crate::domain::allocation::{breakdown, Allocation};
 use crate::domain::change::{account_change, largest_changes, AccountChange, Comparison};
+use crate::domain::debt::{describe_days, due_reminders};
 use crate::domain::holding::{summarize_flows, Holding};
 use crate::domain::money::{format_amount, format_percent, format_points};
 use crate::domain::month::Month;
@@ -145,6 +146,15 @@ struct ViewPage {
     view: Option<SnapshotView>,
     /// 首頁：本月（台北時間）還沒有快照時為本月，提示新增
     pending: Option<String>,
+    /// 首頁：繳款日前 3 天到當天的債務帳戶
+    dues: Vec<DueNotice>,
+}
+
+struct DueNotice {
+    id: i64,
+    name: String,
+    date: String,
+    when: String,
 }
 
 async fn build(
@@ -418,7 +428,21 @@ pub async fn home(State(state): State<AppState>) -> Result<Response, AppError> {
         None => None,
     };
     let current = current_month();
+    let now = now_local();
+    let accounts = db::accounts::list(&state.pool).await?;
+    // 同一個時間點取月份與日，避免跨午夜不一致
+    let today = Month::new(now.year, now.month).unwrap_or(current);
+    let dues = due_reminders(&accounts, (today, now.day))
+        .into_iter()
+        .map(|r| DueNotice {
+            id: r.account_id,
+            name: r.name,
+            date: r.date,
+            when: describe_days(r.days),
+        })
+        .collect();
     let page = ViewPage {
+        dues,
         months: month_links(&all, all.first().map(|s| s.month)),
         pending: (!all.is_empty() && !all.iter().any(|s| s.month == current))
             .then(|| current.to_string()),
@@ -437,6 +461,7 @@ pub async fn show(
         months: month_links(&all, Some(snap.month)),
         view: Some(build(&state, &snap, &all).await?),
         pending: None,
+        dues: Vec::new(),
     };
     render(StatusCode::OK, &page)
 }

@@ -120,6 +120,7 @@ pub async fn import_excel(pool: &SqlitePool) -> (HashMap<&'static str, i64>, Has
             institution: None,
             opened: first,
             symbol: None,
+            debt: Default::default(),
         };
         ids.insert(name, db::accounts::insert(pool, &fields).await.unwrap());
     }

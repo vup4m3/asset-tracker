@@ -22,6 +22,19 @@
   {% if let Some(c) = closed %}<div><dt>封存月份</dt><dd>{{ c }}</dd></div>{% endif %}
 </dl>
 
+{% if let Some(d) = debt %}
+<section class="card">
+  <h2>還款</h2>
+  <dl class="account-meta">
+    {% if let Some(r) = d.rate %}<div><dt>年利率</dt><dd>{{ r }}</dd></div>{% endif %}
+    {% if let Some(p) = d.payment %}<div><dt>每月應繳</dt><dd class="num">{{ p }}</dd></div>{% endif %}
+    {% if let Some(day) = d.due_day %}<div><dt>繳款日</dt><dd>{{ day }}</dd></div>{% endif %}
+    <div><dt>預估還清</dt><dd>{{ d.payoff }}</dd></div>
+  </dl>
+  <p class="hint">每月先加上利息（餘額 × 年利率 ÷ 12，四捨五入到元）再扣每月應繳；年利率未填視為 0。只是估算，以金融機構的帳單為準。</p>
+</section>
+{% endif %}
+
 {% if rows.is_empty() %}
 <p class="empty">此帳戶在任何快照中都沒有金額。</p>
 {% else %}

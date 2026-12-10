@@ -9,7 +9,9 @@ use std::collections::{HashMap, HashSet};
 
 use serde::{Deserialize, Serialize};
 
-use super::account::{Account, Category};
+use super::account::{Account, Category, Kind};
+use super::debt::{self, rate_number, DebtInput, DebtTerms};
+use super::form::FieldErrors;
 use super::holding::{parse_symbol, Holding};
 use super::money::AMOUNT_LIMIT;
 use super::month::Month;
@@ -51,6 +53,15 @@ pub struct BackupAccount {
     /// 標的代號；沒有為 null（版本 2）
     #[serde(default)]
     pub symbol: Option<String>,
+    /// 債務帳戶的年利率（%，字串，例："2.345"）；沒有則省略（版本 2）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub interest_rate: Option<String>,
+    /// 債務帳戶的每月應繳（元）（版本 2）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub monthly_payment: Option<i64>,
+    /// 債務帳戶的繳款日 1～31（版本 2）
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub due_day: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -112,6 +123,9 @@ impl Backup {
                     closed: a.closed.map(|c| c.to_string()),
                     sort_order: a.sort_order,
                     symbol: a.symbol.clone(),
+                    interest_rate: a.debt.rate.map(rate_number),
+                    monthly_payment: a.debt.payment,
+                    due_day: a.debt.due_day,
                 })
                 .collect(),
             snapshots: snaps
@@ -151,6 +165,7 @@ pub struct ValidAccount {
     pub closed: Option<Month>,
     pub sort_order: i64,
     pub symbol: Option<String>,
+    pub debt: DebtTerms,
 }
 
 /// 驗證通過、可寫入資料庫的快照；金額與持股以帳戶在 `accounts` 中的索引表示。
@@ -264,6 +279,7 @@ pub fn validate(backup: &Backup, current: Month) -> Result<ValidBackup, Vec<Stri
             }),
             _ => None,
         };
+        let debt = backup_debt(a, category, &label, &mut errors);
         if let (Some(category), Some(opened)) = (category, opened) {
             index.insert(name, accounts.len());
             accounts.push(ValidAccount {
@@ -274,6 +290,7 @@ pub fn validate(backup: &Backup, current: Month) -> Result<ValidBackup, Vec<Stri
                 closed,
                 sort_order: a.sort_order,
                 symbol,
+                debt,
             });
         }
     }
@@ -358,6 +375,41 @@ pub fn validate(backup: &Backup, current: Month) -> Result<ValidBackup, Vec<Stri
     }
 }
 
+/// 還款條件：驗證規則與網頁輸入相同；只有債務帳戶可以有。
+fn backup_debt(
+    a: &BackupAccount,
+    category: Option<Category>,
+    label: &str,
+    errors: &mut Vec<String>,
+) -> DebtTerms {
+    if a.interest_rate.is_none() && a.monthly_payment.is_none() && a.due_day.is_none() {
+        return DebtTerms::default();
+    }
+    if category.is_some_and(|c| c.kind() != Kind::Liability) {
+        errors.push(format!(
+            "{label}不是債務帳戶，不能有年利率、每月應繳或繳款日"
+        ));
+        return DebtTerms::default();
+    }
+    let payment = a.monthly_payment.map(|p| p.to_string()).unwrap_or_default();
+    let due_day = a.due_day.map(|d| d.to_string()).unwrap_or_default();
+    let mut field_errors = FieldErrors::default();
+    let terms = debt::validate(
+        DebtInput {
+            rate: a.interest_rate.as_deref().unwrap_or(""),
+            payment: &payment,
+            due_day: &due_day,
+        },
+        &mut field_errors,
+    );
+    for field in ["rate", "payment", "due_day"] {
+        if let Some(e) = field_errors.get(field) {
+            errors.push(format!("{label}：{e}"));
+        }
+    }
+    terms
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -382,6 +434,7 @@ mod tests {
             closed: closed.map(m),
             sort_order,
             symbol: None,
+            debt: Default::default(),
         }
     }
 
