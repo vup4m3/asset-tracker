@@ -83,6 +83,16 @@ impl From<i64> for Amount {
     }
 }
 
+impl Amount {
+    /// 差額：正數加「+」。
+    fn signed(v: i64) -> Self {
+        Self {
+            text: crate::domain::money::format_signed_amount(v),
+            negative: v < 0,
+        }
+    }
+}
+
 /// 台北時間的本月。
 fn current_month() -> Month {
     Month::from_unix_secs(unix_now(), TAIPEI_UTC_OFFSET_SECS)

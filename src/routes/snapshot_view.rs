@@ -13,23 +13,54 @@ use crate::db;
 use crate::db::snapshots::Snapshot;
 use crate::domain::account::{Account, Category, Kind};
 use crate::domain::allocation::{breakdown, Allocation};
-use crate::domain::money::{format_amount, format_percent};
+use crate::domain::change::{account_change, AccountChange, Comparison};
+use crate::domain::money::{format_amount, format_percent, format_points};
 use crate::domain::month::Month;
 use crate::domain::snapshot;
 use crate::domain::summary::Summary;
 use crate::error::AppError;
 use crate::AppState;
 
+/// 金額欄：金額，或說明沒有金額的原因。
+enum AmountCell {
+    Amount(Amount),
+    /// 「未填」或「未列入」
+    Badge(&'static str),
+}
+
+/// 「較上月」欄；`None` = 沒有上月快照，不顯示此欄。
+enum ChangeCell {
+    Delta(Amount),
+    /// 本月有金額、上月快照沒有
+    New,
+    /// 上月快照有金額、本月沒有：顯示上月金額
+    Previous(String),
+    /// 兩張都沒有金額（本月未填、上月快照也沒有）
+    Blank,
+}
+
 struct Row {
     name: String,
-    /// `None` = 未填
-    amount: Option<Amount>,
+    amount: AmountCell,
+    change: Option<ChangeCell>,
 }
 
 struct CategoryBlock {
     label: &'static str,
     rows: Vec<Row>,
     subtotal: Amount,
+    subtotal_change: Option<Amount>,
+}
+
+/// 與上月快照相比的合計差異。
+struct TotalsChange {
+    /// 上月快照的月份
+    month: String,
+    net_worth: Amount,
+    assets: Amount,
+    liabilities: Amount,
+    /// 負債比相差幾個百分點；任一張為「—」時為 `None`
+    debt_ratio: Option<String>,
 }
 
 struct Side {
@@ -51,9 +82,11 @@ struct SliceView {
 struct SnapshotView {
     month: String,
     note: Option<String>,
+    /// 上月快照的月份；差異都是與它相比
     prev: Option<String>,
     next: Option<String>,
     unfilled: usize,
+    totals_change: Option<TotalsChange>,
     sides: Vec<Side>,
     assets: Amount,
     liabilities: Amount,
@@ -97,14 +130,46 @@ async fn build(
         Summary::from_entries(db::snapshots::categorized_entries(&state.pool, snap.id).await?);
     let unfilled = snapshot::unfilled_accounts(snap.month, &accounts, &entries);
     let months: Vec<Month> = all.iter().map(|s| s.month).collect();
+    let prev_month = snapshot::reference_month(snap.month, &months);
+    let previous = match prev_month.and_then(|m| all.iter().find(|s| s.month == m)) {
+        Some(p) => Some(Previous {
+            entries: db::snapshots::entries(&state.pool, p.id).await?,
+            summary: Summary::from_entries(
+                db::snapshots::categorized_entries(&state.pool, p.id).await?,
+            ),
+        }),
+        None => None,
+    };
 
-    // 有金額者與未填者，依分類、sort_order 排序
+    // 有金額者、未填者，以及上月快照有金額、本月未列入者；依分類、sort_order 排序
     let mut shown: Vec<&Account> = accounts
         .iter()
-        .filter(|a| entries.contains_key(&a.id))
-        .chain(unfilled.iter().copied())
+        .filter(|a| {
+            entries.contains_key(&a.id)
+                || previous
+                    .as_ref()
+                    .is_some_and(|p| p.entries.contains_key(&a.id))
+        })
+        .chain(unfilled.iter().copied().filter(|a| {
+            !previous
+                .as_ref()
+                .is_some_and(|p| p.entries.contains_key(&a.id))
+        }))
         .collect();
     shown.sort_by_key(|a| (a.category.index(), a.sort_order, a.id));
+    let unfilled_ids: Vec<i64> = unfilled.iter().map(|a| a.id).collect();
+    let comparison = previous.as_ref().map(|p| Comparison {
+        current: summary,
+        previous: p.summary,
+    });
+    let ctx = BlockContext {
+        shown: &shown,
+        entries: &entries,
+        unfilled: &unfilled_ids,
+        summary: &summary,
+        previous: previous.as_ref(),
+        comparison: comparison.as_ref(),
+    };
 
     let sides = Kind::ALL
         .into_iter()
@@ -113,7 +178,7 @@ async fn build(
             blocks: kind
                 .categories()
                 .iter()
-                .filter_map(|&c| block(c, &shown, &entries, &summary))
+                .filter_map(|&c| block(c, &ctx))
                 .collect(),
         })
         .collect();
@@ -180,9 +245,18 @@ async fn build(
     Ok(SnapshotView {
         month: snap.month.to_string(),
         note: snap.note.clone(),
-        prev: snapshot::reference_month(snap.month, &months).map(|m| m.to_string()),
+        prev: prev_month.map(|m| m.to_string()),
         next: snapshot::next_month(snap.month, &months).map(|m| m.to_string()),
         unfilled: unfilled.len(),
+        totals_change: comparison.zip(prev_month).map(|(c, m)| TotalsChange {
+            month: m.to_string(),
+            net_worth: Amount::signed(c.net_worth()),
+            assets: Amount::signed(c.assets()),
+            liabilities: Amount::signed(c.liabilities()),
+            debt_ratio: c
+                .debt_ratio()
+                .map(|r| format_points(r.current, r.previous, 1)),
+        }),
         sides,
         assets: summary.assets().into(),
         liabilities: summary.liabilities().into(),
@@ -194,25 +268,56 @@ async fn build(
     })
 }
 
-/// 一個分類的區塊；沒有任何帳戶（含未填）的分類不顯示。
-fn block(
-    category: Category,
-    shown: &[&Account],
-    entries: &HashMap<i64, i64>,
-    summary: &Summary,
-) -> Option<CategoryBlock> {
-    let rows: Vec<Row> = shown
+/// 上月快照的金額與彙總。
+struct Previous {
+    entries: HashMap<i64, i64>,
+    summary: Summary,
+}
+
+struct BlockContext<'a> {
+    shown: &'a [&'a Account],
+    entries: &'a HashMap<i64, i64>,
+    unfilled: &'a [i64],
+    summary: &'a Summary,
+    previous: Option<&'a Previous>,
+    comparison: Option<&'a Comparison>,
+}
+
+/// 一個分類的區塊；沒有任何帳戶（含未填、本月未列入）的分類不顯示。
+fn block(category: Category, ctx: &BlockContext) -> Option<CategoryBlock> {
+    let rows: Vec<Row> = ctx
+        .shown
         .iter()
         .filter(|a| a.category == category)
-        .map(|a| Row {
-            name: a.name.clone(),
-            amount: entries.get(&a.id).map(|&v| v.into()),
+        .map(|a| {
+            let current = ctx.entries.get(&a.id).copied();
+            let amount = match current {
+                Some(v) => AmountCell::Amount(v.into()),
+                None if ctx.unfilled.contains(&a.id) => AmountCell::Badge("未填"),
+                None => AmountCell::Badge("未列入"),
+            };
+            let change = ctx.previous.map(|p| {
+                match account_change(current, p.entries.get(&a.id).copied()) {
+                    Some(AccountChange::Delta(d)) => ChangeCell::Delta(Amount::signed(d)),
+                    Some(AccountChange::New) => ChangeCell::New,
+                    Some(AccountChange::Missing { previous }) => {
+                        ChangeCell::Previous(format_amount(previous))
+                    }
+                    None => ChangeCell::Blank,
+                }
+            });
+            Row {
+                name: a.name.clone(),
+                amount,
+                change,
+            }
         })
         .collect();
     (!rows.is_empty()).then(|| CategoryBlock {
         label: category.as_str(),
         rows,
-        subtotal: summary.category(category).into(),
+        subtotal: ctx.summary.category(category).into(),
+        subtotal_change: ctx.comparison.map(|c| Amount::signed(c.category(category))),
     })
 }
 

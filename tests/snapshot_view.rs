@@ -220,3 +220,110 @@ async fn shows_investment_positions_in_display_order() {
     }
     assert!(!table.contains("短債基金A"));
 }
+
+/// 擷取某列（帳戶名稱或「xx合計」）的「較上月」欄。
+fn row_change(body: &str, label: &str) -> String {
+    let start = body
+        .find(&format!(">{label}</"))
+        .unwrap_or_else(|| panic!("{label}"));
+    let rest = &body[start..];
+    let end = rest.find("</tr>").unwrap();
+    let row = &rest[..end];
+    let td = row
+        .find("<td class=\"num change\">")
+        .unwrap_or_else(|| panic!("{label} 沒有差異欄：{row}"));
+    let value_start = td + row[td..].find('>').unwrap() + 1;
+    let value_end = value_start + row[value_start..].find("</td>").unwrap();
+    row[value_start..value_end].trim().to_string()
+}
+
+/// 擷取 KPI 卡片中的差異（`<dd class="delta">` 內的數字）。
+fn total_change(body: &str, label: &str) -> String {
+    let start = body
+        .find(&format!("<dt>{label}</dt>"))
+        .unwrap_or_else(|| panic!("{label}"));
+    let rest = &body[start..];
+    let card = &rest[..rest.find("</div>").unwrap()];
+    let dd = card
+        .find("<dd class=\"delta\">")
+        .unwrap_or_else(|| panic!("{label} 沒有差異：{card}"));
+    let num = dd + card[dd..].find("<span class=\"num\">").unwrap();
+    let value_start = num + card[num..].find('>').unwrap() + 1;
+    let value_end = value_start + card[value_start..].find("</span>").unwrap();
+    card[value_start..value_end].to_string()
+}
+
+#[tokio::test]
+async fn shows_change_from_previous_snapshot() {
+    let pool = pool().await;
+    import_excel(&pool).await;
+
+    let (_, body) = get(&pool, "/snapshots/2026-07").await;
+    assert!(body.contains("較 2026-06"));
+    assert_eq!(row_change(&body, "甲銀行活存"), "-3,913");
+    assert_eq!(row_change(&body, "存款合計"), "-4,856");
+    assert_eq!(row_change(&body, "投資合計"), "-24,595");
+    assert_eq!(total_change(&body, "淨資產"), "-9,231");
+    assert_eq!(total_change(&body, "資產合計"), "-29,451");
+    assert_eq!(total_change(&body, "債務合計"), "-20,220");
+    // 42.8% → 41.5%，以分數相減後只進位一次
+    assert_eq!(total_change(&body, "負債比"), "-1.3 個百分點");
+
+    let (_, body) = get(&pool, "/snapshots/2026-04").await;
+    assert_eq!(row_change(&body, "甲銀行活存"), "+45,444");
+
+    // 第一張快照沒有上月快照：不顯示差異
+    let (_, body) = get(&pool, "/snapshots/2026-03").await;
+    assert!(!body.contains("class=\"delta\""));
+    assert!(!body.contains("num change"));
+    assert!(!body.contains("較 "));
+}
+
+#[tokio::test]
+async fn change_compares_with_nearest_earlier_snapshot() {
+    let pool = pool().await;
+    import_excel(&pool).await;
+    post(&pool, "/snapshots/2026-06/delete", &[]).await;
+
+    let (_, body) = get(&pool, "/snapshots/2026-07").await;
+    assert!(body.contains("較 2026-05"));
+    // 94,210 − 109,870
+    assert_eq!(row_change(&body, "甲銀行活存"), "-15,660");
+}
+
+#[tokio::test]
+async fn closed_and_new_accounts_are_not_treated_as_zero() {
+    let pool = pool().await;
+    let (_, snapshots) = import_excel(&pool).await;
+
+    // 短債基金A 5 月起未列入：列出並顯示上月金額，而不是當成 0
+    let (_, body) = get(&pool, "/snapshots/2026-05").await;
+    assert_eq!(
+        row_amount(&body, "短債基金A"),
+        "<span class=\"badge\">未列入</span>"
+    );
+    assert_eq!(row_change(&body, "短債基金A"), "上月 51,036");
+    // 6 月與上月快照都沒有它：不列出
+    let (_, body) = get(&pool, "/snapshots/2026-06").await;
+    assert!(!body.contains("短債基金A"));
+
+    // 7 月新列入的帳戶
+    let id = create(&pool, "己銀行定存", "deposit", "2026-07").await;
+    let july = snapshots[&asset_tracker::domain::month::Month::parse("2026-07").unwrap()];
+    let (_, body) = get(&pool, "/snapshots/2026-07").await;
+    assert_eq!(row_change(&body, "己銀行定存"), "—", "未填且上月沒有");
+
+    sqlx::query(
+        "INSERT INTO snapshot_entries (snapshot_id, account_id, amount) VALUES (?, ?, 30000)",
+    )
+    .bind(july)
+    .bind(id)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (_, body) = get(&pool, "/snapshots/2026-07").await;
+    assert_eq!(row_amount(&body, "己銀行定存"), "30,000");
+    assert_eq!(row_change(&body, "己銀行定存"), "新列入");
+    // 小計差異照實包含新列入的金額
+    assert_eq!(row_change(&body, "存款合計"), "+25,144");
+}

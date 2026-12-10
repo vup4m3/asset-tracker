@@ -51,6 +51,58 @@ pub fn format_amount(value: i64) -> String {
     out
 }
 
+/// 差額加上正負號：`1234` → `+1,234`，`-1234` → `-1,234`，`0` → `0`。
+pub fn format_signed_amount(value: i64) -> String {
+    if value > 0 {
+        format!("+{}", format_amount(value))
+    } else {
+        format_amount(value)
+    }
+}
+
+/// 兩個比率相差幾個百分點（`current − previous`），帶正負號，四捨五入（遠離 0）只進位一次。
+/// 例：42.80% → 41.46% 為 `-1.3 個百分點`。數值大到無法計算時（遠超金額上限）顯示「—」。
+pub fn format_points(current: Ratio, previous: Ratio, decimals: u32) -> String {
+    // a/b − c/d = (a·d − c·b) / (b·d)；以 i128 計算避免溢位
+    let (a, b) = (
+        i128::from(current.numerator),
+        i128::from(current.denominator),
+    );
+    let (c, d) = (
+        i128::from(previous.numerator),
+        i128::from(previous.denominator),
+    );
+    let scale = 10_i128.pow(decimals);
+    let terms = || {
+        let num = a
+            .checked_mul(d)?
+            .checked_sub(c.checked_mul(b)?)?
+            .checked_mul(100 * scale)?;
+        let den = b.checked_mul(d)?;
+        // 下面的 2·|num| + den 也不能溢位
+        num.checked_abs()?.checked_mul(2)?.checked_add(den)?;
+        Some((num, den))
+    };
+    let Some((num, den)) = terms() else {
+        return "—".to_string();
+    };
+    let rounded = (2 * num.abs() + den) / (2 * den);
+    let sign = match (num.signum(), rounded) {
+        (_, 0) => "",
+        (-1, _) => "-",
+        _ => "+",
+    };
+    let (int, frac) = (rounded / scale, rounded % scale);
+    if decimals == 0 {
+        format!("{sign}{int} 個百分點")
+    } else {
+        format!(
+            "{sign}{int}.{frac:0width$} 個百分點",
+            width = decimals as usize
+        )
+    }
+}
+
 /// 比率的分子與分母（分母 > 0）。不存進資料庫，只在顯示時格式化。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Ratio {
@@ -154,6 +206,51 @@ mod tests {
         assert_eq!(format_percent(ratio(-3_925, 10_000), 1), "-39.3%");
         // 極小的負數進位為 0 時不顯示負號
         assert_eq!(format_percent(ratio(-1, 1_000_000), 1), "0.0%");
+    }
+
+    #[test]
+    fn formats_signed_amount() {
+        assert_eq!(format_signed_amount(1_234), "+1,234");
+        assert_eq!(format_signed_amount(-1_234), "-1,234");
+        assert_eq!(format_signed_amount(0), "0");
+    }
+
+    #[test]
+    fn formats_points() {
+        assert_eq!(format_points(ratio(1, 2), ratio(1, 4), 1), "+25.0 個百分點");
+        assert_eq!(format_points(ratio(1, 4), ratio(1, 2), 0), "-25 個百分點");
+        assert_eq!(
+            format_points(ratio(3, 10), ratio(30, 100), 1),
+            "0.0 個百分點"
+        );
+        // 恰好 0.05 個百分點：遠離 0
+        assert_eq!(
+            format_points(ratio(4_005, 10_000), ratio(4, 10), 1),
+            "+0.1 個百分點"
+        );
+        assert_eq!(
+            format_points(ratio(3_995, 10_000), ratio(4, 10), 1),
+            "-0.1 個百分點"
+        );
+        // 極小的差異進位為 0 時不顯示正負號
+        assert_eq!(
+            format_points(ratio(1, 1_000_000), ratio(0, 1), 1),
+            "0.0 個百分點"
+        );
+        // 只進位一次：兩邊各自四捨五入後相減會得到 0.1
+        // 0.4049… − 0.4000 = 0.049… 個百分點 → 0.0
+        assert_eq!(
+            format_points(ratio(40_049, 100_000), ratio(4, 10), 1),
+            "0.0 個百分點"
+        );
+        assert_eq!(
+            format_points(ratio(i64::MAX, i64::MAX), ratio(i64::MIN, i64::MAX), 1),
+            "—"
+        );
+        assert_eq!(
+            format_points(ratio(1_000_000_000_000_000, 1), ratio(0, 1), 0),
+            "+100000000000000000 個百分點"
+        );
     }
 
     #[test]

@@ -950,3 +950,23 @@ ul.plain li {
     min-width: 0;
   }
 }
+
+/* ---------- 月差異 ---------- */
+
+/* 差異不以紅綠表示好壞（債務減少是好事、資產減少不是），只用正負號 */
+.kpi dd.delta {
+  margin-top: 0.25rem;
+  font-size: 0.85rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+table.sheet-block .change {
+  color: var(--muted);
+  font-size: 0.9em;
+  white-space: nowrap;
+}
+
+table.sheet-block tfoot td.change {
+  font-weight: 600;
+}

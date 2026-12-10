@@ -3,6 +3,7 @@
 pub mod account;
 pub mod allocation;
 pub mod backup;
+pub mod change;
 pub mod export;
 pub mod form;
 pub mod money;

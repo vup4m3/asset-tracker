@@ -30,10 +30,14 @@
     </div>
 
     <dl class="kpis">
-      <div class="kpi accent"><dt>淨資產</dt><dd class="num{% if v.net_worth.negative %} negative{% endif %}">{{ v.net_worth.text }}</dd></div>
-      <div class="kpi"><dt>資產合計</dt><dd class="num{% if v.assets.negative %} negative{% endif %}">{{ v.assets.text }}</dd></div>
-      <div class="kpi"><dt>債務合計</dt><dd class="num{% if v.liabilities.negative %} negative{% endif %}">{{ v.liabilities.text }}</dd></div>
-      <div class="kpi"><dt>負債比</dt><dd class="num">{{ v.debt_ratio }}</dd></div>
+      <div class="kpi accent"><dt>淨資產</dt><dd class="num{% if v.net_worth.negative %} negative{% endif %}">{{ v.net_worth.text }}</dd>
+        {%- if let Some(c) = v.totals_change %}<dd class="delta">較 {{ c.month }} <span class="num">{{ c.net_worth.text }}</span></dd>{% endif %}</div>
+      <div class="kpi"><dt>資產合計</dt><dd class="num{% if v.assets.negative %} negative{% endif %}">{{ v.assets.text }}</dd>
+        {%- if let Some(c) = v.totals_change %}<dd class="delta">較 {{ c.month }} <span class="num">{{ c.assets.text }}</span></dd>{% endif %}</div>
+      <div class="kpi"><dt>債務合計</dt><dd class="num{% if v.liabilities.negative %} negative{% endif %}">{{ v.liabilities.text }}</dd>
+        {%- if let Some(c) = v.totals_change %}<dd class="delta">較 {{ c.month }} <span class="num">{{ c.liabilities.text }}</span></dd>{% endif %}</div>
+      <div class="kpi"><dt>負債比</dt><dd class="num">{{ v.debt_ratio }}</dd>
+        {%- if let Some(c) = v.totals_change %}{% if let Some(r) = c.debt_ratio %}<dd class="delta">較 {{ c.month }} <span class="num">{{ r }}</span></dd>{% endif %}{% endif %}</div>
     </dl>
 
     {% if !v.donuts.is_empty() %}
@@ -87,15 +91,33 @@
         {% if side.blocks.is_empty() %}<p class="empty">（無）</p>{% endif %}
         {% for b in side.blocks %}
         <table class="sheet-block">
-          <thead><tr><th colspan="2">{{ b.label }}</th></tr></thead>
+          <thead>
+            <tr>
+              <th colspan="2">{{ b.label }}</th>
+              {% if let Some(p) = v.prev %}<th class="num change">較 {{ p }}</th>{% endif %}
+            </tr>
+          </thead>
           <tbody>
             {% for r in b.rows %}
             <tr>
               <td>{{ r.name }}</td>
-              {% if let Some(a) = r.amount %}
+              {% match r.amount %}
+              {% when AmountCell::Amount(a) %}
               <td class="num{% if a.negative %} negative{% endif %}">{{ a.text }}</td>
-              {% else %}
-              <td class="num"><span class="badge">未填</span></td>
+              {% when AmountCell::Badge(label) %}
+              <td class="num"><span class="badge">{{ label }}</span></td>
+              {% endmatch %}
+              {% if let Some(change) = r.change %}
+              {% match change %}
+              {% when ChangeCell::Delta(d) %}
+              <td class="num change">{{ d.text }}</td>
+              {% when ChangeCell::New %}
+              <td class="num change">新列入</td>
+              {% when ChangeCell::Previous(p) %}
+              <td class="num change">上月 {{ p }}</td>
+              {% when ChangeCell::Blank %}
+              <td class="num change">—</td>
+              {% endmatch %}
               {% endif %}
             </tr>
             {% endfor %}
@@ -104,6 +126,7 @@
             <tr>
               <th scope="row">{{ b.label }}合計</th>
               <td class="num{% if b.subtotal.negative %} negative{% endif %}">{{ b.subtotal.text }}</td>
+              {% if let Some(c) = b.subtotal_change %}<td class="num change">{{ c.text }}</td>{% endif %}
             </tr>
           </tfoot>
         </table>
