@@ -23,7 +23,7 @@
   <tbody>
     {% for a in closed %}
     <tr>
-      <td>{{ a.name }}</td>
+      <td><a href="/accounts/{{ a.id }}">{{ a.name }}</a></td>
       <td>{{ a.category }}</td>
       <td>{{ a.opened }}</td>
       <td>{{ a.closed }}</td>

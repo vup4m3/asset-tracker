@@ -40,6 +40,7 @@ enum ChangeCell {
 }
 
 struct Row {
+    id: i64,
     name: String,
     amount: AmountCell,
     change: Option<ChangeCell>,
@@ -307,6 +308,7 @@ fn block(category: Category, ctx: &BlockContext) -> Option<CategoryBlock> {
                 }
             });
             Row {
+                id: a.id,
                 name: a.name.clone(),
                 amount,
                 change,

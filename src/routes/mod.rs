@@ -1,5 +1,6 @@
 //! HTTP handler：解析輸入 → 呼叫 db / domain → 渲染模板。
 
+mod account_history;
 mod accounts;
 mod assets;
 mod csrf;
@@ -28,7 +29,10 @@ pub fn router() -> Router<AppState> {
         .route("/", get(snapshot_view::home))
         .route("/accounts", get(accounts::list).post(accounts::create))
         .route("/accounts/new", get(accounts::new_form))
-        .route("/accounts/{id}", post(accounts::update))
+        .route(
+            "/accounts/{id}",
+            get(account_history::page).post(accounts::update),
+        )
         .route("/accounts/{id}/edit", get(accounts::edit_form))
         .route("/accounts/{id}/close", post(accounts::close))
         .route("/accounts/{id}/reopen", post(accounts::reopen))

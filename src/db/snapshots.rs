@@ -189,3 +189,26 @@ pub async fn all_categorized_entries(
         })
         .collect()
 }
+
+/// 一個帳戶在各快照的金額（月份, 金額）；歷史走勢在 `domain::history`。
+pub async fn account_entries(
+    pool: &SqlitePool,
+    account_id: i64,
+) -> Result<Vec<(Month, i64)>, sqlx::Error> {
+    let rows = sqlx::query!(
+        "SELECT s.date, e.amount
+         FROM snapshot_entries e JOIN snapshots s ON s.id = e.snapshot_id
+         WHERE e.account_id = ?
+         ORDER BY s.date",
+        account_id
+    )
+    .fetch_all(pool)
+    .await?;
+    rows.into_iter()
+        .map(|r| {
+            Month::from_date(&r.date)
+                .map(|m| (m, r.amount))
+                .ok_or_else(|| sqlx::Error::Decode(format!("日期不合法：{}", r.date).into()))
+        })
+        .collect()
+}

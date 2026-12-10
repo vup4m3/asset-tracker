@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block nav_accounts %}aria-current="page"{% endblock %}
+{% block title %}{{ name }}｜資產追蹤{% endblock %}
+{% block scripts %}
+<script src="/static/chart.umd.min.js" defer></script>
+<script src="/static/charts.js" defer></script>
+{% endblock %}
+{% block content %}
+<div class="page-head">
+  <h1>{{ name }}</h1>
+  <nav class="pager">
+    <a href="/accounts">‹ 帳戶</a>
+    <a href="/accounts/{{ id }}/edit">編輯</a>
+  </nav>
+</div>
+
+<dl class="account-meta">
+  <div><dt>分類</dt><dd>{{ kind }}・{{ category }}</dd></div>
+  {% if let Some(i) = institution %}<div><dt>機構</dt><dd>{{ i }}</dd></div>{% endif %}
+  <div><dt>開立月份</dt><dd>{{ opened }}</dd></div>
+  {% if let Some(c) = closed %}<div><dt>封存月份</dt><dd>{{ c }}</dd></div>{% endif %}
+</dl>
+
+{% if rows.is_empty() %}
+<p class="empty">此帳戶在任何快照中都沒有金額。</p>
+{% else %}
+<section class="card">
+  <h2>金額走勢</h2>
+  {% if with_amount >= 2 %}
+  <div class="chart chart-line">
+    <canvas data-chart="line" data-table="history-table" role="img"
+            aria-label="{{ name }}的逐月金額折線圖，數值見下方表格"></canvas>
+  </div>
+  <p class="hint">沒有快照或沒有金額的月份，折線在該處斷開。</p>
+  {% else %}
+  <p class="hint">至少要有兩個月份有金額才能畫出走勢。</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <h2>逐月金額</h2>
+  <div class="table-scroll">
+  <table class="accounts trend-table" id="history-table">
+    <thead>
+      <tr>
+        <th>月份</th>
+        <th class="num" data-series="1" data-label="{{ name }}">金額</th>
+        <th class="num">較上月快照</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for r in rows %}
+      {% match r.view %}
+      {% when RowView::Amount with { value, amount, change } %}
+      <tr data-value data-month="{{ r.month }}">
+        <td><a href="/snapshots/{{ r.month }}">{{ r.month }}</a></td>
+        <td class="num{% if amount.negative %} negative{% endif %}" data-value="{{ value }}">{{ amount.text }}</td>
+        <td class="num change">{% if let Some(c) = change %}{{ c.text }}{% else %}—{% endif %}</td>
+      </tr>
+      {% when RowView::Badge(label) %}
+      <tr data-value data-month="{{ r.month }}">
+        <td><a href="/snapshots/{{ r.month }}">{{ r.month }}</a></td>
+        <td class="num"><span class="badge">{{ label }}</span></td>
+        <td class="num change">—</td>
+      </tr>
+      {% when RowView::NoSnapshot %}
+      <tr data-value data-month="{{ r.month }}" class="no-snapshot">
+        <td>{{ r.month }}</td>
+        <td colspan="2" class="hint">沒有快照</td>
+      </tr>
+      {% endmatch %}
+      {% endfor %}
+    </tbody>
+  </table>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

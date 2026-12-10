@@ -10,7 +10,7 @@
     <tbody>
       {% for a in group.accounts %}
       <tr>
-        <td>{{ a.name }}</td>
+        <td><a href="/accounts/{{ a.id }}">{{ a.name }}</a></td>
         <td>{{ a.institution }}</td>
         <td>{{ a.opened }}</td>
         <td class="order">

@@ -100,7 +100,7 @@
           <tbody>
             {% for r in b.rows %}
             <tr>
-              <td>{{ r.name }}</td>
+              <td><a href="/accounts/{{ r.id }}">{{ r.name }}</a></td>
               {% match r.amount %}
               {% when AmountCell::Amount(a) %}
               <td class="num{% if a.negative %} negative{% endif %}">{{ a.text }}</td>
