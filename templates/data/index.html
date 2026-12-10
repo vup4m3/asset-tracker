@@ -41,7 +41,7 @@
 </section>
 <section class="card">
   <h2>收盤價</h2>
-  <p class="hint">每天 07:00（台北時間）抓一次有設定標的之帳戶的收盤價，只用來在快照表單「填入市值」，不會改變任何已記錄的金額。</p>
+  <p class="hint">每天 07:00（台北時間）抓一次有設定標的之帳戶的價格（台股為收盤價，BTC 為 MAX 的最新成交價），只用來在快照表單「填入市值」，不會改變任何已記錄的金額。</p>
   {% if !prices.enabled %}
   <p class="notice">已關閉（環境變數 <code>PRICE_FETCH=off</code>）。</p>
   {% else if prices.symbols.is_empty() %}

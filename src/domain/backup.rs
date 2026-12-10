@@ -328,14 +328,14 @@ pub fn validate(backup: &Backup, current: Month) -> Result<ValidBackup, Vec<Stri
                     if a.symbol.is_none() {
                         errors.push(format!("{label}中「{}」沒有標的，不能有持股", a.name));
                     } else if quantity < 0 || cost < 0 {
-                        errors.push(format!("{label}中「{}」的股數或投入成本為負數", a.name));
+                        errors.push(format!("{label}中「{}」的數量或投入成本為負數", a.name));
                     } else if quantity > AMOUNT_LIMIT || cost > AMOUNT_LIMIT {
-                        errors.push(format!("{label}中「{}」的股數或投入成本超過上限", a.name));
+                        errors.push(format!("{label}中「{}」的數量或投入成本超過上限", a.name));
                     } else {
                         holdings.push((i, Holding { quantity, cost }));
                     }
                 }
-                _ => errors.push(format!("{label}中「{}」的股數與投入成本要一起填", a.name)),
+                _ => errors.push(format!("{label}中「{}」的數量與投入成本要一起填", a.name)),
             }
         }
         snapshots.push(ValidSnapshot {

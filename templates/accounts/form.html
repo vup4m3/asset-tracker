@@ -31,12 +31,13 @@
     {% if actions.is_some() %}<span class="hint">變更分類會改變所有歷史快照的分類合計</span>{% endif %}
   </label>
 
-  <label data-show-for-category="investment">
-    標的代號（選填）
+  <label data-show-for-category="investment crypto">
+    標的（選填）
     <input name="symbol" value="{{ form.symbol }}" maxlength="6" autocomplete="off"
-           pattern="[0-9A-Za-z]{4,6}" placeholder="例：0050">
+           pattern="[0-9A-Za-z]{3,6}" placeholder="例：0050、BTC">
     {% if let Some(e) = errors.get("symbol") %}<span class="error">{{ e }}</span>{% endif %}
-    <span class="hint">台灣上市櫃證券的代號。設定後，快照要一併填股數與投入成本；有標的的帳戶不能變更分類。</span>
+    <span class="hint">投資：台灣上市櫃證券的代號；加密資產：BTC（數量以 sats 計，不需要也不會儲存錢包地址）。
+      設定後，快照要一併填數量與投入成本；有標的的帳戶不能變更分類。</span>
   </label>
 
   <label>

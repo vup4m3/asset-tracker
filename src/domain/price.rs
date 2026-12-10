@@ -1,7 +1,8 @@
 //! 收盤價：解析、市值換算、何時該抓。價格只用來預填金額，不決定金額（docs/adr/0002）。
 //!
-//! 台股價格以整數「分」（0.01 元）表示，不用浮點數。
+//! 價格一律是整數，不用浮點數：台股為「分」（0.01 元）；BTC 為每 BTC 多少元。
 
+use super::holding::Unit;
 use super::money::format_amount;
 use super::month::TAIPEI_UTC_OFFSET_SECS;
 use super::time::LocalDateTime;
@@ -43,15 +44,39 @@ pub fn parse_roc_date(raw: &str) -> Option<String> {
         .then(|| format!("{year:04}-{month:02}-{day:02}"))
 }
 
-/// 價格顯示：`9690` → `96.90`，`212000` → `2,120.00`。
-pub fn format_price(cents: i64) -> String {
-    format!("{}.{:02}", format_amount(cents / 100), (cents % 100).abs())
+/// 解析十進位價格字串（例：`1595045.3`），四捨五入（遠離 0）到整數元，只進位一次；必須大於 0。
+pub fn parse_price_rounded(raw: &str) -> Option<i64> {
+    let s = raw.trim();
+    let (int, frac) = s.split_once('.').unwrap_or((s, ""));
+    if int.is_empty()
+        || !int.bytes().all(|b| b.is_ascii_digit())
+        || !frac.bytes().all(|b| b.is_ascii_digit())
+    {
+        return None;
+    }
+    let int: i64 = int.parse().ok()?;
+    let round_up = frac.as_bytes().first().is_some_and(|&d| d >= b'5');
+    let v = int.checked_add(i64::from(round_up))?;
+    (v > 0).then_some(v)
 }
 
-/// 市值 = 股數 × 收盤價，四捨五入（遠離 0）到元，只進位一次。
-pub fn market_value(quantity: i64, price_cents: i64) -> Option<i64> {
-    let v = i128::from(quantity) * i128::from(price_cents);
-    let rounded = (2 * v.abs() + 100) / 200 * v.signum();
+/// 價格顯示：台股 `9690` → `96.90`；BTC `1594057` → `1,594,057`。
+pub fn format_price(unit: Unit, price: i64) -> String {
+    match unit {
+        Unit::Shares => format!("{}.{:02}", format_amount(price / 100), (price % 100).abs()),
+        Unit::Sats => format_amount(price),
+    }
+}
+
+/// 市值 = 數量 × 價格，四捨五入（遠離 0）到元，只進位一次。
+/// 台股：股數 × 分 ÷ 100；BTC：sats × 每 BTC 元 ÷ 10⁸。
+pub fn market_value(unit: Unit, quantity: i64, price: i64) -> Option<i64> {
+    let divisor: i128 = match unit {
+        Unit::Shares => 100,
+        Unit::Sats => 100_000_000,
+    };
+    let v = i128::from(quantity) * i128::from(price);
+    let rounded = (2 * v.abs() + divisor) / (2 * divisor) * v.signum();
     i64::try_from(rounded).ok()
 }
 
@@ -99,22 +124,39 @@ mod tests {
     }
 
     #[test]
+    fn parses_rounded_prices() {
+        assert_eq!(parse_price_rounded("1595045.3"), Some(1_595_045));
+        assert_eq!(parse_price_rounded("1594057.50000000"), Some(1_594_058));
+        assert_eq!(parse_price_rounded("1594057.49999999"), Some(1_594_057));
+        assert_eq!(parse_price_rounded("1594057"), Some(1_594_057));
+        for bad in ["", "-1", "0.4", "1,000", "abc", "1.2.3"] {
+            assert_eq!(parse_price_rounded(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
     fn formats_prices() {
-        assert_eq!(format_price(9_690), "96.90");
-        assert_eq!(format_price(212_000), "2,120.00");
-        assert_eq!(format_price(5), "0.05");
+        assert_eq!(format_price(Unit::Shares, 9_690), "96.90");
+        assert_eq!(format_price(Unit::Shares, 212_000), "2,120.00");
+        assert_eq!(format_price(Unit::Shares, 5), "0.05");
+        assert_eq!(format_price(Unit::Sats, 1_594_057), "1,594,057");
     }
 
     #[test]
     fn market_value_rounds_once() {
-        assert_eq!(market_value(1_000, 9_690), Some(96_900));
+        let s = Unit::Shares;
+        assert_eq!(market_value(s, 1_000, 9_690), Some(96_900));
         // 3 股 × 33.33 = 99.99
-        assert_eq!(market_value(3, 3_333), Some(100));
+        assert_eq!(market_value(s, 3, 3_333), Some(100));
         // 1 股 × 0.50 = 0.5 → 1（遠離 0）
-        assert_eq!(market_value(1, 50), Some(1));
-        assert_eq!(market_value(1, 49), Some(0));
-        assert_eq!(market_value(0, 9_690), Some(0));
-        assert_eq!(market_value(i64::MAX, i64::MAX), None);
+        assert_eq!(market_value(s, 1, 50), Some(1));
+        assert_eq!(market_value(s, 1, 49), Some(0));
+        assert_eq!(market_value(s, 0, 9_690), Some(0));
+        assert_eq!(market_value(s, i64::MAX, i64::MAX), None);
+        // 0.0123 BTC × 1,594,057 = 19,606.9…
+        assert_eq!(market_value(Unit::Sats, 1_230_000, 1_594_057), Some(19_607));
+        // 1 sat × 50,000,000 = 0.5 → 1
+        assert_eq!(market_value(Unit::Sats, 1, 50_000_000), Some(1));
     }
 
     #[test]

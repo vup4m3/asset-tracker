@@ -276,3 +276,72 @@ async fn backup_round_trips_symbols_and_holdings() {
         Some((1_000, 90_000))
     );
 }
+
+#[tokio::test]
+async fn crypto_accounts_hold_btc_in_sats() {
+    let pool = pool().await;
+    let (s, body) = create_with_symbol(&pool, "冷錢包", "crypto", "eth").await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(body.contains("加密資產目前只支援 BTC"));
+    let (s, _) = create_with_symbol(&pool, "冷錢包", "crypto", " btc ").await;
+    assert_eq!(s, StatusCode::SEE_OTHER);
+    let wallet = id_of(&pool, "冷錢包").await;
+
+    let (_, body) = get(&pool, "/snapshots/new?month=2026-03").await;
+    assert!(body.contains(&format!(
+        r#"<label for="quantity-{wallet}">數量（sats）</label>"#
+    )));
+    let (s, body, _) = post(
+        &pool,
+        "/snapshots",
+        &[
+            ("month", "2026-03"),
+            (&format!("amount-{wallet}"), "15,000"),
+            ("note", ""),
+        ],
+    )
+    .await;
+    assert_eq!(s, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(body.contains("請填寫數量（可填 0）"));
+
+    let (s, _, _) = post(
+        &pool,
+        "/snapshots",
+        &[
+            ("month", "2026-03"),
+            (&format!("amount-{wallet}"), "15,000"),
+            (&format!("quantity-{wallet}"), "1,000,000"),
+            (&format!("cost-{wallet}"), "14,000"),
+            ("note", ""),
+        ],
+    )
+    .await;
+    assert_eq!(s, StatusCode::SEE_OTHER);
+    let (_, body) = get(&pool, &format!("/accounts/{wallet}")).await;
+    assert!(body.contains(r#"<th class="num">數量（sats）</th>"#));
+    assert!(body.contains(r#"<th class="num">平均成本（每 BTC）</th>"#));
+    // 0.01 BTC 投入 14,000 → 每 BTC 1,400,000；未實現損益 +1,000
+    assert!(
+        body.contains("1,400,000") && body.contains("+1,000"),
+        "{body}"
+    );
+
+    // 價格：每 BTC 元
+    asset_tracker::db::prices::upsert(
+        &pool,
+        &[asset_tracker::db::prices::Quote {
+            symbol: "BTC".into(),
+            date: "2026-03-31".into(),
+            price: 1_575_000,
+        }],
+    )
+    .await
+    .unwrap();
+    let (_, body) = get(
+        &pool,
+        &format!("/snapshots/market-value?account={wallet}&month=2026-03&quantity-{wallet}=1%2C230%2C000"),
+    )
+    .await;
+    assert!(body.contains("填入市值 19,373"), "{body}");
+    assert!(body.contains("1,230,000 sats × 2026-03-31 價格 1,575,000"));
+}

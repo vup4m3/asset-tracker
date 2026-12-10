@@ -55,7 +55,7 @@ src/
 ├── routes/          HTTP handler，保持薄：解析輸入 → 呼叫 db / domain → 渲染模板
 ├── domain/          純邏輯（彙總、負債比、月差異、持股分析），不得依賴 sqlx 或 axum
 ├── db/              所有 SQL 都在這裡，每個資料表一個模組
-└── prices/          外部價格來源：證交所／櫃買 OpenAPI 的下載與解析、每天 07:00 的背景排程（main 啟動）
+└── prices/          外部價格來源：證交所／櫃買 OpenAPI、MAX BTC/TWD 的下載與解析、每天 07:00 的背景排程（main 啟動）
 migrations/          sqlx migration
 templates/           Askama 模板；htmx 局部更新用 templates/partials/
 static/              htmx.min.js（2.0.11）、chart.umd.min.js（Chart.js 4.6.3）、app.css、app.js、theme.js、charts.js（皆為本地檔，不引用 CDN）
@@ -157,12 +157,12 @@ snapshot_holdings (                        -- 持股，隨快照逐月記錄（d
 prices (                                   -- 每日收盤價，只用來預填金額
   symbol  TEXT NOT NULL,
   date    TEXT NOT NULL,                   -- 價格日期（取自來源回應，不是抓取日）
-  price   INTEGER NOT NULL CHECK (price > 0), -- 台股：分（0.01 元）
+  price   INTEGER NOT NULL CHECK (price > 0), -- 台股：分（0.01 元）；BTC：每 BTC 元
   PRIMARY KEY (symbol, date)
 )
 
 price_fetches (source TEXT PRIMARY KEY, last_date, last_success_at, last_attempt_at, last_error)
-                                           -- 各來源（twse / tpex）的抓取狀態，給 /data 顯示
+                                           -- 各來源（twse / tpex / max）的抓取狀態，給 /data 顯示
 ```
 
 ### 持股（docs/adr/0002）
@@ -263,8 +263,9 @@ price_fetches (source TEXT PRIMARY KEY, last_date, last_success_at, last_attempt
       `PRICE_FETCH=off` 關閉；新增 `ureq` 3（rustls + ring；ring provider 在 rustls 0.23.48 起標為 deprecated，見 `prices::crypto_provider`）。
       快照表單股數下方「填入市值」按鈕（htmx 依輸入的股數重算，`domain::price::market_value` 只進位一次），只用快照月份內最晚一天的收盤價；`/data` 顯示抓取狀態。
       整合測試不連外網（`app()` 不啟動排程）
-- [ ] 加密資產：手動輸入 BTC 數量（sats），以價格換算台幣。不得要求或儲存 xpub / 地址。
-      「加密資產」帳戶標的可設 `BTC`，持股數量為 sats；價格取 MAX `btctwd` 最新成交價（每 BTC 元，整數），與台股同時抓
+- [x] 加密資產：手動輸入 BTC 數量（sats），以價格換算台幣。不得要求或儲存 xpub / 地址。
+      「加密資產」帳戶標的可設 `BTC`，持股數量為 sats；價格取 MAX `btctwd` 最新成交價（每 BTC 元，整數，`domain::price::parse_price_rounded` 只進位一次），與台股同時抓；
+      數量單位由分類決定（`domain::holding::Unit`：股／sats），平均成本 BTC 顯示每 BTC 元
 - [ ] 債務細節：利率、每月應繳、預估還清日；信用卡繳款日提醒。債務帳戶選填年利率（0.001%）、每月應繳、繳款日（1～31，該月沒有則月底），
       存目前值不留歷史；預估還清日由最新金額逐月整數模擬，付不出利息顯示「以目前月付無法還清」；首頁於繳款日前 3 天到當天提示
 - [ ] 每月填寫提醒：首頁提示已有；`NOTIFY_URL`（ntfy 相容，POST 純文字、`Title` 標頭）設定時推播：繳款日前 3 天、

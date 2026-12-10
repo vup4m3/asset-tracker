@@ -25,7 +25,8 @@ function syncCategoryFields() {
   document.querySelectorAll("[data-show-for-category]").forEach((field) => {
     const input = field.querySelector("input");
     const keep = field.querySelector(".error") || (input && input.value.trim() !== "");
-    field.hidden = !keep && field.dataset.showForCategory !== select.value;
+    const categories = field.dataset.showForCategory.split(" ");
+    field.hidden = !keep && !categories.includes(select.value);
   });
 }
 document.addEventListener("change", (event) => {

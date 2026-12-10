@@ -9,6 +9,59 @@ use super::money::{format_amount, parse_amount};
 /// 標的代號長度（台灣上市櫃證券，例：0050、2330、00679B）。
 const SYMBOL_LEN: std::ops::RangeInclusive<usize> = 4..=6;
 
+/// 加密資產唯一支援的標的。
+pub const BTC: &str = "BTC";
+
+/// 持股數量的單位，由分類決定：投資為「股」，加密資產（BTC）為 sats。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unit {
+    Shares,
+    Sats,
+}
+
+impl Unit {
+    /// 可以設定標的的分類才有單位。
+    pub fn of(category: Category) -> Option<Unit> {
+        match category {
+            Category::Investment => Some(Unit::Shares),
+            Category::Crypto => Some(Unit::Sats),
+            _ => None,
+        }
+    }
+
+    /// 數量欄位的名稱：股數／數量（sats）
+    pub fn label(self) -> &'static str {
+        match self {
+            Unit::Shares => "股數",
+            Unit::Sats => "數量（sats）",
+        }
+    }
+
+    /// 錯誤訊息用的名詞：股數／數量
+    pub fn noun(self) -> &'static str {
+        match self {
+            Unit::Shares => "股數",
+            Unit::Sats => "數量",
+        }
+    }
+
+    /// 數量後面的單位：股／sats
+    pub fn suffix(self) -> &'static str {
+        match self {
+            Unit::Shares => "股",
+            Unit::Sats => "sats",
+        }
+    }
+
+    /// 平均成本的欄位名稱
+    pub fn average_label(self) -> &'static str {
+        match self {
+            Unit::Shares => "平均成本",
+            Unit::Sats => "平均成本（每 BTC）",
+        }
+    }
+}
+
 /// 驗證並正規化標的（去空白、轉大寫）。空白輸入為 `Ok(None)`。
 pub fn parse_symbol(category: Category, raw: &str) -> Result<Option<String>, String> {
     let symbol = raw.trim().to_ascii_uppercase();
@@ -25,6 +78,8 @@ pub fn parse_symbol(category: Category, raw: &str) -> Result<Option<String>, Str
                 Err("請輸入台灣上市櫃代號（4～6 碼英數字，例：0050、00679B）".into())
             }
         }
+        Category::Crypto if symbol == BTC => Ok(Some(symbol)),
+        Category::Crypto => Err("加密資產目前只支援 BTC".into()),
         _ => Err(format!("「{}」分類不能設定標的", category.as_str())),
     }
 }
@@ -32,7 +87,7 @@ pub fn parse_symbol(category: Category, raw: &str) -> Result<Option<String>, Str
 /// 一個帳戶在一張快照中的持股。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Holding {
-    /// 股數
+    /// 數量：股數；BTC 為 sats
     pub quantity: i64,
     /// 投入成本（元）
     pub cost: i64,
@@ -46,16 +101,26 @@ pub fn parse_non_negative(raw: &str) -> Result<Option<i64>, String> {
     }
 }
 
-/// 平均成本 = 投入成本 ÷ 股數，顯示到小數兩位，四捨五入（遠離 0）只進位一次。股數為 0 時為 `None`。
-pub fn format_average_cost(h: Holding) -> Option<String> {
+/// 平均成本，四捨五入（遠離 0）只進位一次；數量為 0 時為 `None`。
+/// 股：投入成本 ÷ 股數，到小數兩位；BTC：投入成本 ÷ sats × 10⁸，即每 BTC 多少元，到整數。
+pub fn format_average_cost(unit: Unit, h: Holding) -> Option<String> {
     if h.quantity <= 0 {
         return None;
     }
-    let num = i128::from(h.cost) * 100;
     let den = i128::from(h.quantity);
-    let rounded = (2 * num + den) / (2 * den);
-    let int = i64::try_from(rounded / 100).ok()?;
-    Some(format!("{}.{:02}", format_amount(int), rounded % 100))
+    match unit {
+        Unit::Shares => {
+            let num = i128::from(h.cost) * 100;
+            let rounded = (2 * num + den) / (2 * den);
+            let int = i64::try_from(rounded / 100).ok()?;
+            Some(format!("{}.{:02}", format_amount(int), rounded % 100))
+        }
+        Unit::Sats => {
+            let num = i128::from(h.cost) * 100_000_000;
+            let rounded = (2 * num + den) / (2 * den);
+            Some(format_amount(i64::try_from(rounded).ok()?))
+        }
+    }
 }
 
 /// 未實現損益 = 金額 − 投入成本。
@@ -130,6 +195,11 @@ mod tests {
             assert!(parse_symbol(inv, bad).is_err(), "{bad}");
         }
         assert!(parse_symbol(Category::Deposit, "0050").is_err());
+        assert_eq!(
+            parse_symbol(Category::Crypto, " btc "),
+            Ok(Some("BTC".into()))
+        );
+        assert!(parse_symbol(Category::Crypto, "ETH").is_err());
         assert_eq!(parse_symbol(Category::Deposit, " "), Ok(None));
     }
 
@@ -145,18 +215,36 @@ mod tests {
     #[test]
     fn average_cost() {
         assert_eq!(
-            format_average_cost(h(1_000, 96_900)).as_deref(),
+            format_average_cost(Unit::Shares, h(1_000, 96_900)).as_deref(),
             Some("96.90")
         );
-        assert_eq!(format_average_cost(h(3, 100)).as_deref(), Some("33.33"));
-        assert_eq!(format_average_cost(h(3, 200)).as_deref(), Some("66.67"));
-        // 恰好一半：遠離 0
-        assert_eq!(format_average_cost(h(8, 1)).as_deref(), Some("0.13"));
         assert_eq!(
-            format_average_cost(h(1, 1_234_567)).as_deref(),
+            format_average_cost(Unit::Shares, h(3, 100)).as_deref(),
+            Some("33.33")
+        );
+        assert_eq!(
+            format_average_cost(Unit::Shares, h(3, 200)).as_deref(),
+            Some("66.67")
+        );
+        // 恰好一半：遠離 0
+        assert_eq!(
+            format_average_cost(Unit::Shares, h(8, 1)).as_deref(),
+            Some("0.13")
+        );
+        assert_eq!(
+            format_average_cost(Unit::Shares, h(1, 1_234_567)).as_deref(),
             Some("1,234,567.00")
         );
-        assert_eq!(format_average_cost(h(0, 500)), None);
+        assert_eq!(format_average_cost(Unit::Shares, h(0, 500)), None);
+        // 0.01 BTC 花了 15,000 元 → 每 BTC 1,500,000
+        assert_eq!(
+            format_average_cost(Unit::Sats, h(1_000_000, 15_000)).as_deref(),
+            Some("1,500,000")
+        );
+        assert_eq!(
+            format_average_cost(Unit::Sats, h(3, 1)).as_deref(),
+            Some("33,333,333")
+        );
     }
 
     #[test]

@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use super::account::Account;
 use super::form::FieldErrors;
-use super::holding::{parse_non_negative, Holding};
+use super::holding::{parse_non_negative, Holding, Unit};
 use super::money::parse_amount;
 use super::month::Month;
 
@@ -129,8 +129,8 @@ pub struct SnapshotDraft {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FormRow {
     pub id: i64,
-    /// 有標的：要填持股
-    pub has_symbol: bool,
+    /// 有標的：要填持股，`Some` 為數量的單位
+    pub unit: Option<Unit>,
 }
 
 /// 驗證表單送出的金額、持股與備註。`rows` 是表單列出的帳戶；
@@ -171,9 +171,9 @@ pub fn validate_entries(
                 None
             }
         };
-        if !row.has_symbol {
+        let Some(unit) = row.unit else {
             continue;
-        }
+        };
 
         let mut parse =
             |field: String, raw: &str| parse_non_negative(raw).map_err(|e| errors.add(field, e));
@@ -187,11 +187,14 @@ pub fn validate_entries(
                 holdings.push((id, Holding { quantity, cost }));
             }
             (Ok(None), Ok(None)) if mode == Mode::New => {
-                errors.add(quantity_field(id), "請填寫股數（可填 0）");
+                errors.add(
+                    quantity_field(id),
+                    format!("請填寫{}（可填 0）", unit.noun()),
+                );
                 errors.add(cost_field(id), "請填寫投入成本（可填 0）");
             }
             (Ok(None), Ok(None)) => {}
-            (Ok(None), _) => errors.add(quantity_field(id), "請填寫股數"),
+            (Ok(None), _) => errors.add(quantity_field(id), format!("請填寫{}", unit.noun())),
             (_, Ok(None)) => errors.add(cost_field(id), "請填寫投入成本"),
             _ => {}
         }
@@ -253,12 +256,7 @@ mod tests {
     }
 
     fn plain(ids: &[i64]) -> Vec<FormRow> {
-        ids.iter()
-            .map(|&id| FormRow {
-                id,
-                has_symbol: false,
-            })
-            .collect()
+        ids.iter().map(|&id| FormRow { id, unit: None }).collect()
     }
 
     #[test]
@@ -292,7 +290,7 @@ mod tests {
     fn holdings_rules() {
         let rows = [FormRow {
             id: 1,
-            has_symbol: true,
+            unit: Some(Unit::Shares),
         }];
         let run = |mode, input: EntryInput| {
             validate_entries(mode, &rows, &HashMap::from([(1, input)]), "")

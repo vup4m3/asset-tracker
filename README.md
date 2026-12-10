@@ -143,7 +143,7 @@ Configuration comes from environment variables only. A `.env` file in the workin
 | `LISTEN_ADDR` | no | `127.0.0.1:3000` | Address and port to listen on |
 | `PRICE_FETCH` | no | `on` | `off` stops the daily download of closing prices (for hosts without internet access) |
 
-Closing prices come from the official TWSE and TPEx OpenAPIs once a day at 07:00 Taipei time, only for symbols set on accounts. They only prefill amounts in the snapshot form; recorded amounts never change.
+Closing prices come from the official TWSE and TPEx OpenAPIs once a day at 07:00 Taipei time, only for symbols set on accounts; the BTC price comes from the MAX `btctwd` ticker at the same time. They only prefill amounts in the snapshot form; recorded amounts never change.
 
 ## Backups
 
@@ -245,11 +245,11 @@ No real financial data belongs in this repository. Tests use only the fictional 
 
 Done: accounts, monthly snapshots, snapshot view, spreadsheet import, export/import, styling with a dark mode, allocation and trend charts,
 month-over-month changes, largest movers, per-account history, and investment holdings (shares and cost basis, splitting each change into money put in and market movement),
-and daily Taiwan stock closing prices that prefill amounts as shares × closing price.
+daily Taiwan stock closing prices that prefill amounts as shares × closing price,
+and BTC holdings in sats valued at the MAX BTC/TWD price (no wallet addresses or xpubs needed).
 
 Planned:
 
-- Crypto amounts (BTC in sats) converted to New Taiwan dollars.
 - Debt details such as interest rate, payoff date and payment-day reminders.
 - Monthly reminders, with optional push notifications.
 

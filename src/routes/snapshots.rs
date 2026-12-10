@@ -14,7 +14,7 @@ use crate::db;
 use crate::db::snapshots::Snapshot;
 use crate::domain::account::Account;
 use crate::domain::form::FieldErrors;
-use crate::domain::holding::{parse_non_negative, Holding};
+use crate::domain::holding::{parse_non_negative, Holding, Unit};
 use crate::domain::money::format_amount;
 use crate::domain::month::Month;
 use crate::domain::price::{format_price, market_value};
@@ -45,6 +45,8 @@ struct HoldingInput {
 
 struct HoldingFields {
     account_id: i64,
+    /// 數量欄位的名稱：股數／數量（sats）
+    quantity_label: &'static str,
     symbol: String,
     quantity: HoldingInput,
     cost: HoldingInput,
@@ -66,22 +68,27 @@ pub(super) enum MarketCell {
 
 /// 依股數輸入與該月最晚一天的收盤價，組出「填入市值」；該月沒有收盤價時為 `None`。
 pub(super) fn market_cell(
+    unit: Unit,
     account_id: i64,
     quantity_raw: &str,
     price: Option<&(String, i64)>,
 ) -> Option<MarketCell> {
-    let (date, cents) = price?;
-    let quote = format!("{date} 收盤 {}", format_price(*cents));
+    let (date, price) = price?;
+    let word = match unit {
+        Unit::Shares => "收盤",
+        Unit::Sats => "價格",
+    };
+    let quote = format!("{date} {word} {}", format_price(unit, *price));
     Some(match parse_non_negative(quantity_raw) {
-        Ok(Some(q)) => match market_value(q, *cents) {
+        Ok(Some(q)) => match market_value(unit, q, *price) {
             Some(v) => MarketCell::Button {
                 target: snapshot::field_name(account_id),
                 value: format_amount(v),
-                detail: format!("{} 股 × {quote}", format_amount(q)),
+                detail: format!("{} {} × {quote}", format_amount(q), unit.suffix()),
             },
-            None => MarketCell::Hint("股數過大，無法計算市值".into()),
+            None => MarketCell::Hint(format!("{}過大，無法計算市值", unit.noun())),
         },
-        _ => MarketCell::Hint(format!("填入股數後可依 {quote} 填入市值")),
+        _ => MarketCell::Hint(format!("填入{}後可依 {quote} 填入市值", unit.noun())),
     })
 }
 
@@ -179,7 +186,7 @@ impl Context {
             .iter()
             .map(|a| FormRow {
                 id: a.id,
-                has_symbol: a.symbol.is_some(),
+                unit: a.symbol.as_ref().and_then(|_| Unit::of(a.category)),
             })
             .collect()
     }
@@ -238,21 +245,26 @@ impl Context {
                 unfilled: mode == Mode::Edit && !self.existing.contains_key(&a.id),
                 error: errors.get(&field).map(str::to_string),
                 field,
-                holding: a.symbol.as_ref().map(|symbol| HoldingFields {
-                    account_id: a.id,
-                    market: market_cell(a.id, &value.quantity, self.prices.get(symbol)),
-                    symbol: symbol.clone(),
-                    quantity: input(
-                        snapshot::quantity_field(a.id),
-                        &value.quantity,
-                        reference_holding.map(|h| h.quantity),
-                    ),
-                    cost: input(
-                        snapshot::cost_field(a.id),
-                        &value.cost,
-                        reference_holding.map(|h| h.cost),
-                    ),
-                }),
+                holding: a
+                    .symbol
+                    .as_ref()
+                    .zip(Unit::of(a.category))
+                    .map(|(symbol, unit)| HoldingFields {
+                        account_id: a.id,
+                        quantity_label: unit.label(),
+                        market: market_cell(unit, a.id, &value.quantity, self.prices.get(symbol)),
+                        symbol: symbol.clone(),
+                        quantity: input(
+                            snapshot::quantity_field(a.id),
+                            &value.quantity,
+                            reference_holding.map(|h| h.quantity),
+                        ),
+                        cost: input(
+                            snapshot::cost_field(a.id),
+                            &value.cost,
+                            reference_holding.map(|h| h.cost),
+                        ),
+                    }),
             };
             let label = a.category.as_str();
             match groups.last_mut() {
@@ -519,6 +531,7 @@ pub async fn market_value_cell(
     let cell = account
         .symbol
         .as_ref()
-        .and_then(|s| market_cell(id, quantity, prices.get(s)));
+        .zip(Unit::of(account.category))
+        .and_then(|(s, unit)| market_cell(unit, id, quantity, prices.get(s)));
     render(StatusCode::OK, &MarketPartial { cell })
 }

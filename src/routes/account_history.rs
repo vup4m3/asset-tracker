@@ -8,7 +8,7 @@ use axum::response::Response;
 use super::{render, Amount};
 use crate::db;
 use crate::domain::history::{account_history, Entry};
-use crate::domain::holding::{format_average_cost, unrealized};
+use crate::domain::holding::{format_average_cost, unrealized, Unit};
 use crate::domain::money::format_amount;
 use crate::domain::month::Month;
 use crate::error::AppError;
@@ -57,6 +57,8 @@ struct HistoryPage {
     institution: Option<String>,
     /// 標的；有標的時表格加上持股欄位
     symbol: Option<String>,
+    quantity_label: &'static str,
+    average_label: &'static str,
     opened: String,
     closed: Option<String>,
     rows: Vec<Row>,
@@ -78,6 +80,10 @@ pub async fn page(
         .collect();
     let amounts = db::snapshots::account_entries(&state.pool, id).await?;
     let holdings = db::snapshots::account_holdings(&state.pool, id).await?;
+    let unit = account
+        .symbol
+        .as_ref()
+        .and_then(|_| Unit::of(account.category));
     let rows: Vec<Row> = account_history(&account, &months, &amounts, &holdings)
         .into_iter()
         .map(|p| Row {
@@ -95,7 +101,9 @@ pub async fn page(
                     holding: holding.map(|h| HoldingView {
                         quantity: format_amount(h.quantity),
                         cost: format_amount(h.cost),
-                        average: format_average_cost(h).unwrap_or_else(|| "—".into()),
+                        average: unit
+                            .and_then(|u| format_average_cost(u, h))
+                            .unwrap_or_else(|| "—".into()),
                         unrealized: Amount::signed(unrealized(amount, h)),
                     }),
                     flow: flow.map(|f| (Amount::signed(f.invested), Amount::signed(f.market))),
@@ -114,6 +122,8 @@ pub async fn page(
             category: account.category.as_str(),
             institution: account.institution,
             symbol: account.symbol,
+            quantity_label: unit.map_or("", Unit::label),
+            average_label: unit.map_or("", Unit::average_label),
             opened: account.opened.to_string(),
             closed: account.closed.map(|m| m.to_string()),
             with_amount: amounts.len(),

@@ -39,7 +39,7 @@
       {% if let Some(h) = r.holding %}
       <tr class="holding-row">
         <th scope="row">
-          <label for="{{ h.quantity.field }}">股數</label>
+          <label for="{{ h.quantity.field }}">{{ h.quantity_label }}</label>
           <span class="symbol">{{ h.symbol }}</span>
         </th>
         <td class="input">

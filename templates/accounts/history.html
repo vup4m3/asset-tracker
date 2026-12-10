@@ -51,9 +51,9 @@
         <th class="num" data-series="1" data-label="{{ name }}">金額</th>
         <th class="num">較上月快照</th>
         {% if symbol.is_some() %}
-        <th class="num">股數</th>
+        <th class="num">{{ quantity_label }}</th>
         <th class="num">投入成本</th>
-        <th class="num">平均成本</th>
+        <th class="num">{{ average_label }}</th>
         <th class="num">未實現損益</th>
         <th class="num">實際投入</th>
         <th class="num">市值變動</th>

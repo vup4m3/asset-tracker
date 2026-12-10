@@ -2,7 +2,9 @@
 //!
 //! 台股：證交所（上市）與櫃買中心（上櫃）的官方 OpenAPI，不需要 key。
 //! 價格日期取回應中的 `Date`（民國年），不用抓取當天的日期：證交所 OpenAPI 會落後一個交易日。
+//! BTC：MAX（MaiCoin）`btctwd` 最新成交價，日期為成交時間的台北日期。
 
+mod max;
 mod tw;
 
 use std::sync::Arc;
@@ -12,6 +14,7 @@ use sqlx::SqlitePool;
 
 use crate::db;
 use crate::db::prices::Quote;
+use crate::domain::holding::BTC;
 use crate::domain::month::TAIPEI_UTC_OFFSET_SECS;
 use crate::domain::price::fetch_due;
 use crate::domain::time::LocalDateTime;
@@ -23,16 +26,27 @@ pub enum Source {
     Twse,
     /// 櫃買中心（上櫃）
     Tpex,
+    /// MAX（BTC/TWD）
+    Max,
 }
 
 impl Source {
-    pub const ALL: [Source; 2] = [Source::Twse, Source::Tpex];
+    pub const ALL: [Source; 3] = [Source::Twse, Source::Tpex, Source::Max];
 
     /// 存在 `price_fetches.source` 的代碼。
     pub fn key(self) -> &'static str {
         match self {
             Source::Twse => "twse",
             Source::Tpex => "tpex",
+            Source::Max => "max",
+        }
+    }
+
+    /// 此來源提供哪些標的的價格。
+    fn covers(self, symbol: &str) -> bool {
+        match self {
+            Source::Twse | Source::Tpex => symbol != BTC,
+            Source::Max => symbol == BTC,
         }
     }
 
@@ -40,6 +54,7 @@ impl Source {
         match self {
             Source::Twse => "上市（證交所）",
             Source::Tpex => "上櫃（櫃買中心）",
+            Source::Max => "BTC（MAX）",
         }
     }
 
@@ -47,6 +62,7 @@ impl Source {
         match self {
             Source::Twse => "https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL",
             Source::Tpex => "https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes",
+            Source::Max => "https://max-api.maicoin.com/api/v3/ticker?market=btctwd",
         }
     }
 
@@ -54,6 +70,7 @@ impl Source {
         match self {
             Source::Twse => tw::parse_twse(body),
             Source::Tpex => tw::parse_tpex(body),
+            Source::Max => max::parse_ticker(body),
         }
     }
 }
@@ -106,9 +123,13 @@ fn now_iso() -> String {
     LocalDateTime::from_unix_secs(now_unix(), TAIPEI_UTC_OFFSET_SECS).iso8601()
 }
 
-/// 抓一個來源並寫入有帳戶設定的標的；沒有任何標的時不下載。
+/// 抓一個來源並寫入有帳戶設定的標的；此來源沒有相關標的時不下載。
 pub async fn fetch(pool: &SqlitePool, source: Source) -> Result<(), sqlx::Error> {
-    let symbols = db::prices::tracked_symbols(pool).await?;
+    let symbols: Vec<String> = db::prices::tracked_symbols(pool)
+        .await?
+        .into_iter()
+        .filter(|s| source.covers(s))
+        .collect();
     if symbols.is_empty() {
         return Ok(());
     }
@@ -128,7 +149,7 @@ pub async fn fetch(pool: &SqlitePool, source: Source) -> Result<(), sqlx::Error>
             db::prices::upsert(pool, &tracked).await?;
             db::prices::record_success(pool, source.key(), &at, last_date.as_deref()).await?;
             tracing::info!(
-                "{}：收盤價 {}，寫入 {} 筆",
+                "{}：價格日期 {}，寫入 {} 筆",
                 source.label(),
                 last_date.as_deref().unwrap_or("—"),
                 tracked.len()
@@ -164,4 +185,16 @@ pub fn spawn(pool: SqlitePool) {
             tokio::time::sleep(Duration::from_secs(secs as u64)).await;
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sources_cover_their_symbols() {
+        assert!(Source::Twse.covers("0050") && Source::Tpex.covers("00679B"));
+        assert!(!Source::Twse.covers("BTC"));
+        assert!(Source::Max.covers("BTC") && !Source::Max.covers("0050"));
+    }
 }
