@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "INSERT OR IGNORE INTO notifications_sent (kind, target, date, sent_at, title)\n         VALUES (?, ?, ?, ?, ?)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 5
+    },
+    "nullable": []
+  },
+  "hash": "5ab1320e3f1c37f1c9625d79d4904ff7f11ee9eb2a26c1dedeb3cdf3cd3c1d62"
+}

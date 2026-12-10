@@ -37,6 +37,10 @@ pub async fn replace_all(pool: &SqlitePool, backup: &ValidBackup) -> Result<(), 
     sqlx::query!("DELETE FROM snapshots")
         .execute(&mut *tx)
         .await?;
+    // 繳款提醒以帳戶 id 防重複；匯入後 id 重新編號，舊紀錄不再適用
+    sqlx::query!("DELETE FROM notifications_sent WHERE kind = 'due'")
+        .execute(&mut *tx)
+        .await?;
     sqlx::query!("DELETE FROM accounts")
         .execute(&mut *tx)
         .await?;

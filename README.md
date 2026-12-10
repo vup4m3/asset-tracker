@@ -142,8 +142,11 @@ Configuration comes from environment variables only. A `.env` file in the workin
 | `DATABASE_URL` | yes | — | SQLite database, for example `sqlite:asset.db` or `sqlite:///srv/asset-tracker/asset.db` |
 | `LISTEN_ADDR` | no | `127.0.0.1:3000` | Address and port to listen on |
 | `PRICE_FETCH` | no | `on` | `off` stops the daily download of closing prices (for hosts without internet access) |
+| `NOTIFY_URL` | no | — | ntfy-compatible URL for push reminders, for example `https://ntfy.sh/your-topic`; unset means no push |
 
 Closing prices come from the official TWSE and TPEx OpenAPIs once a day at 07:00 Taipei time, only for symbols set on accounts; the BTC price comes from the MAX `btctwd` ticker at the same time. They only prefill amounts in the snapshot form; recorded amounts never change.
+
+With `NOTIFY_URL` set, reminders are pushed as plain-text POSTs with a `Title` header: 3 days before each payment day (from 09:00), and at 20:00 on the last day of the month if that month has no snapshot yet. Each reminder is sent once; a failure is retried on the next hour, and given up at the end of the day. The `/data` page shows recent pushes.
 
 ## Backups
 
@@ -247,11 +250,8 @@ Done: accounts, monthly snapshots, snapshot view, spreadsheet import, export/imp
 month-over-month changes, largest movers, per-account history, and investment holdings (shares and cost basis, splitting each change into money put in and market movement),
 daily Taiwan stock closing prices that prefill amounts as shares × closing price,
 BTC holdings in sats valued at the MAX BTC/TWD price (no wallet addresses or xpubs needed),
-and debt details (interest rate, monthly payment, estimated payoff month, and a home-page reminder from 3 days before each payment day).
-
-Planned:
-
-- Monthly reminders, with optional push notifications.
+debt details (interest rate, monthly payment, estimated payoff month, and a home-page reminder from 3 days before each payment day),
+and optional push reminders through an ntfy-compatible URL.
 
 ## License
 

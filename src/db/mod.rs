@@ -2,6 +2,7 @@
 
 pub mod accounts;
 pub mod backup;
+pub mod notifications;
 pub mod prices;
 pub mod snapshots;
 

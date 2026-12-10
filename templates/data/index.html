@@ -63,4 +63,23 @@
     </tbody>
   </table>
 </section>
+<section class="card">
+  <h2>提醒推播</h2>
+  {% if let Some(host) = notify.host %}
+  <p>推播到 <code>{{ host }}</code>（環境變數 <code>NOTIFY_URL</code>）：繳款日前 3 天（09:00 起），以及每月最後一天 20:00 本月仍沒有快照時。
+    每則只送一次；失敗時下個整點重試，當天沒送成就放棄。</p>
+  {% else %}
+  <p class="notice">未設定。設定環境變數 <code>NOTIFY_URL</code>（ntfy 相容的網址，例：<code>https://ntfy.sh/自訂主題</code>）即可推播；首頁的提示不受影響。</p>
+  {% endif %}
+  {% if !notify.recent.is_empty() %}
+  <table class="accounts">
+    <thead><tr><th>送出時間</th><th>通知</th></tr></thead>
+    <tbody>
+      {% for (at, title) in notify.recent %}
+      <tr><td>{{ at }}</td><td>{{ title }}</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+</section>
 {% endblock %}

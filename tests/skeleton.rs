@@ -29,6 +29,7 @@ async fn migrations_create_tables() {
         tables,
         [
             "accounts",
+            "notifications_sent",
             "price_fetches",
             "prices",
             "snapshot_entries",

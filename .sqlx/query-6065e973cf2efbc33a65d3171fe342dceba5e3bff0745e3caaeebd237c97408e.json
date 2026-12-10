@@ -1,0 +1,12 @@
+{
+  "db_name": "SQLite",
+  "query": "DELETE FROM notifications_sent WHERE kind = 'due'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Right": 0
+    },
+    "nullable": []
+  },
+  "hash": "6065e973cf2efbc33a65d3171fe342dceba5e3bff0745e3caaeebd237c97408e"
+}

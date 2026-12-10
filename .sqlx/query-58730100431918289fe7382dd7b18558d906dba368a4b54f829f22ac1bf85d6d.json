@@ -1,0 +1,21 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT EXISTS (SELECT 1 FROM notifications_sent WHERE kind = ? AND target = ? AND date = ?)\n           AS \"sent!: bool\"",
+  "describe": {
+    "columns": [
+      {
+        "name": "sent!: bool",
+        "ordinal": 0,
+        "type_info": "Integer",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Right": 3
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "58730100431918289fe7382dd7b18558d906dba368a4b54f829f22ac1bf85d6d"
+}

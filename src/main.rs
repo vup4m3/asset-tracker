@@ -1,5 +1,5 @@
-use asset_tracker::config::{sqlite_file_path, Config};
-use asset_tracker::{app_with_state, db, prices, AppState};
+use asset_tracker::config::{notify_host, sqlite_file_path, Config};
+use asset_tracker::{app_with_state, db, notify, prices, AppState};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -16,10 +16,14 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     } else {
         tracing::info!("PRICE_FETCH=off：不抓收盤價");
     }
+    if let Some(url) = &config.notify_url {
+        notify::spawn(pool.clone(), url.clone());
+    }
     let state = AppState {
         pool: pool.clone(),
         backup_prefix: sqlite_file_path(&config.database_url),
         price_fetch: config.price_fetch,
+        notify_host: config.notify_url.as_deref().and_then(notify_host),
     };
     axum::serve(listener, app_with_state(state))
         .with_graceful_shutdown(shutdown_signal())

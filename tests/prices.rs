@@ -162,6 +162,7 @@ async fn data_page_shows_fetch_status() {
         pool: pool.clone(),
         backup_prefix: None,
         price_fetch: true,
+        notify_host: None,
     };
     assert!(data_page(state()).await.contains("還沒有帳戶設定標的"));
 

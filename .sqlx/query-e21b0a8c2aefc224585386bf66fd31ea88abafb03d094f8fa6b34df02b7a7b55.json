@@ -1,0 +1,38 @@
+{
+  "db_name": "SQLite",
+  "query": "SELECT sent_at, title FROM notifications_sent ORDER BY sent_at DESC LIMIT ?",
+  "describe": {
+    "columns": [
+      {
+        "name": "sent_at",
+        "ordinal": 0,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "notifications_sent",
+            "name": "sent_at"
+          }
+        }
+      },
+      {
+        "name": "title",
+        "ordinal": 1,
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "notifications_sent",
+            "name": "title"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Right": 1
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "e21b0a8c2aefc224585386bf66fd31ea88abafb03d094f8fa6b34df02b7a7b55"
+}

@@ -121,12 +121,33 @@ pub(crate) fn civil_from_days(z: i64) -> (i32, u32, u32) {
     (y as i32, m as u32, d as u32)
 }
 
+/// (年, 月, 日) → 1970-01-01 起算的天數。Howard Hinnant 的 days_from_civil（`civil_from_days` 的反函數）。
+#[cfg(test)]
+pub(crate) fn days_from_civil(y: i32, m: u32, d: u32) -> i64 {
+    let y = i64::from(y) - i64::from(m <= 2);
+    let era = y.div_euclid(400);
+    let yoe = y.rem_euclid(400);
+    let m = i64::from(m);
+    let mp = if m > 2 { m - 3 } else { m + 9 };
+    let doy = (153 * mp + 2) / 5 + i64::from(d) - 1;
+    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
+    era * 146_097 + doe - 719_468
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn m(s: &str) -> Month {
         Month::parse(s).unwrap()
+    }
+
+    #[test]
+    fn days_from_civil_inverts_civil_from_days() {
+        for z in [-1, 0, 59, 20_797, 20_819, 21_000, 30_000] {
+            let (y, mo, d) = civil_from_days(z);
+            assert_eq!(days_from_civil(y, mo, d), z);
+        }
     }
 
     #[test]

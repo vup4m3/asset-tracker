@@ -26,6 +26,25 @@ struct DataPage {
     backup_file: Option<String>,
     errors: Vec<String>,
     prices: PriceStatus,
+    notify: NotifyStatus,
+}
+
+/// 推播提醒的狀態。
+struct NotifyStatus {
+    host: Option<String>,
+    /// 最近送出的：(時間, 標題)
+    recent: Vec<(String, String)>,
+}
+
+async fn notify_status(state: &AppState) -> Result<NotifyStatus, AppError> {
+    Ok(NotifyStatus {
+        host: state.notify_host.clone(),
+        recent: db::notifications::recent(&state.pool, 5)
+            .await?
+            .into_iter()
+            .map(|(at, title)| (short_time(&at), title))
+            .collect(),
+    })
 }
 
 /// 收盤價的抓取狀態。
@@ -92,6 +111,7 @@ pub async fn page(
             backup_file: q.backup.filter(|b| !b.is_empty()),
             errors: Vec::new(),
             prices: price_status(&state).await?,
+            notify: notify_status(&state).await?,
         },
     )
 }
@@ -104,6 +124,7 @@ async fn rejected(state: &AppState, errors: Vec<String>) -> Result<Response, App
             backup_file: None,
             errors,
             prices: price_status(state).await?,
+            notify: notify_status(state).await?,
         },
     )
 }

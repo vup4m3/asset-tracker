@@ -4,6 +4,8 @@ pub mod config;
 pub mod db;
 pub mod domain;
 pub mod error;
+pub mod http;
+pub mod notify;
 pub mod prices;
 pub mod routes;
 
@@ -20,6 +22,8 @@ pub struct AppState {
     pub backup_prefix: Option<PathBuf>,
     /// 是否在背景抓收盤價（只用於顯示狀態；排程在 `main` 啟動）
     pub price_fetch: bool,
+    /// 推播提醒送到哪個主機（`NOTIFY_URL` 的主機部分，只用於顯示）；`None` 表示不推播
+    pub notify_host: Option<String>,
 }
 
 /// 組出完整的 router（不寫匯入前備份檔）。
@@ -33,6 +37,7 @@ pub fn app_with_backups(pool: SqlitePool, backup_prefix: Option<PathBuf>) -> axu
         pool,
         backup_prefix,
         price_fetch: false,
+        notify_host: None,
     })
 }
 

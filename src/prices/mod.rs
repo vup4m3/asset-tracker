@@ -7,17 +7,13 @@
 mod max;
 mod tw;
 
-use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
-
 use sqlx::SqlitePool;
 
 use crate::db;
 use crate::db::prices::Quote;
 use crate::domain::holding::BTC;
-use crate::domain::month::TAIPEI_UTC_OFFSET_SECS;
 use crate::domain::price::fetch_due;
-use crate::domain::time::LocalDateTime;
+use crate::http::{self, now_iso, now_unix};
 
 /// 價格來源。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,31 +73,10 @@ impl Source {
 
 /// 回應大小上限（櫃買中心含權證，約 5 MB）。
 const BODY_LIMIT: u64 = 32 * 1024 * 1024;
-const TIMEOUT: Duration = Duration::from_secs(60);
-
-/// HTTPS 用 rustls + ring（不用 aws-lc-rs，建置不需要 C／CMake 工具鏈）。
-/// rustls 0.23.48 起 ring provider 標為 deprecated（不支援後量子金鑰交換）；
-/// 只用來抓公開的收盤價，沒有機密資料，可以接受。
-#[allow(deprecated)]
-fn crypto_provider() -> rustls::crypto::CryptoProvider {
-    rustls::crypto::ring::default_provider()
-}
-
-fn agent() -> ureq::Agent {
-    let tls = ureq::tls::TlsConfig::builder()
-        .unversioned_rustls_crypto_provider(Arc::new(crypto_provider()))
-        .build();
-    ureq::Agent::config_builder()
-        .tls_config(tls)
-        .timeout_global(Some(TIMEOUT))
-        .user_agent("asset-tracker")
-        .build()
-        .into()
-}
 
 /// 下載（阻塞式，請在 `spawn_blocking` 中呼叫）。
 fn download(url: &str) -> Result<String, String> {
-    agent()
+    http::agent()
         .get(url)
         .call()
         .map_err(|e| format!("連線失敗：{e}"))?
@@ -110,17 +85,6 @@ fn download(url: &str) -> Result<String, String> {
         .limit(BODY_LIMIT)
         .read_to_string()
         .map_err(|e| format!("讀取回應失敗：{e}"))
-}
-
-fn now_unix() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs() as i64)
-        .unwrap_or(0)
-}
-
-fn now_iso() -> String {
-    LocalDateTime::from_unix_secs(now_unix(), TAIPEI_UTC_OFFSET_SECS).iso8601()
 }
 
 /// 抓一個來源並寫入有帳戶設定的標的；此來源沒有相關標的時不下載。
@@ -181,8 +145,7 @@ pub fn spawn(pool: SqlitePool) {
             if let Err(e) = run_due(&pool).await {
                 tracing::warn!("收盤價排程：資料庫錯誤：{e}");
             }
-            let secs = 3600 - now_unix().rem_euclid(3600) + 5;
-            tokio::time::sleep(Duration::from_secs(secs as u64)).await;
+            tokio::time::sleep(http::until_next_hour()).await;
         }
     });
 }

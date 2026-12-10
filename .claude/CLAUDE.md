@@ -50,11 +50,13 @@ python3 scripts/import_xlsx.py tests/fixtures/2026.xlsx --db dev.db  # 匯入
 ```
 src/
 ├── main.rs          啟動、讀設定、組 router
-├── config.rs        設定：讀環境變數 DATABASE_URL、LISTEN_ADDR（預設 127.0.0.1:3000）、PRICE_FETCH（預設 on），不另設設定檔
+├── config.rs        設定：讀環境變數 DATABASE_URL、LISTEN_ADDR（預設 127.0.0.1:3000）、PRICE_FETCH（預設 on）、NOTIFY_URL（選填），不另設設定檔
 ├── error.rs         統一的 AppError，實作 IntoResponse
 ├── routes/          HTTP handler，保持薄：解析輸入 → 呼叫 db / domain → 渲染模板
 ├── domain/          純邏輯（彙總、負債比、月差異、持股分析），不得依賴 sqlx 或 axum
 ├── db/              所有 SQL 都在這裡，每個資料表一個模組
+├── http.rs          對外 HTTP 共用的 ureq agent（rustls + ring）與台北時間的「現在」
+├── notify.rs        推播提醒的送出與每小時排程（NOTIFY_URL 設定時 main 啟動；何時送什麼在 domain::notify）
 └── prices/          外部價格來源：證交所／櫃買 OpenAPI、MAX BTC/TWD 的下載與解析、每天 07:00 的背景排程（main 啟動）
 migrations/          sqlx migration
 templates/           Askama 模板；htmx 局部更新用 templates/partials/
@@ -166,6 +168,9 @@ prices (                                   -- 每日收盤價，只用來預填�
 
 price_fetches (source TEXT PRIMARY KEY, last_date, last_success_at, last_attempt_at, last_error)
                                            -- 各來源（twse / tpex / max）的抓取狀態，給 /data 顯示
+
+notifications_sent (kind, target, date, sent_at, title, PRIMARY KEY (kind, target, date))
+                                           -- 已送出的推播（due：帳戶 id＋繳款日；snapshot：月份＋月底），防重複；匯入備份時清掉 due
 ```
 
 ### 持股（docs/adr/0002）
@@ -263,7 +268,7 @@ price_fetches (source TEXT PRIMARY KEY, last_date, last_success_at, last_attempt
       完整備份升到 version 2（含標的與持股，仍可匯入 version 1）。不碰價格（預填市值在下一項）
 - [x] 台股收盤價每日抓取一次並存入 `prices`（不在頁面載入時即時抓取）：證交所 `STOCK_DAY_ALL` + 櫃買 `tpex_mainboard_daily_close_quotes`（官方 OpenAPI），
       價格日期取回應的 `Date`（民國年）；每天 07:00（台北）與啟動時若今天未抓；只存有帳戶設定的代號；失敗每小時重試；
-      `PRICE_FETCH=off` 關閉；新增 `ureq` 3（rustls + ring；ring provider 在 rustls 0.23.48 起標為 deprecated，見 `prices::crypto_provider`）。
+      `PRICE_FETCH=off` 關閉；新增 `ureq` 3（rustls + ring；ring provider 在 rustls 0.23.48 起標為 deprecated，見 `http::crypto_provider`）。
       快照表單股數下方「填入市值」按鈕（htmx 依輸入的股數重算，`domain::price::market_value` 只進位一次），只用快照月份內最晚一天的收盤價；`/data` 顯示抓取狀態。
       整合測試不連外網（`app()` 不啟動排程）
 - [x] 加密資產：手動輸入 BTC 數量（sats），以價格換算台幣。不得要求或儲存 xpub / 地址。
@@ -272,8 +277,9 @@ price_fetches (source TEXT PRIMARY KEY, last_date, last_success_at, last_attempt
 - [x] 債務細節：利率、每月應繳、預估還清日；信用卡繳款日提醒。債務帳戶選填年利率（0.001%）、每月應繳、繳款日（1～31，該月沒有則月底），
       存目前值不留歷史；預估還清日由最新金額逐月整數模擬，付不出利息顯示「以目前月付無法還清」；首頁於繳款日前 3 天到當天提示
       （`domain::debt`；帳戶歷史頁「還款」卡片；完整備份 version 2 帳戶多三個選填欄位，資產帳戶帶這些欄位整批拒絕）
-- [ ] 每月填寫提醒：首頁提示已有；`NOTIFY_URL`（ntfy 相容，POST 純文字、`Title` 標頭）設定時推播：繳款日前 3 天、
-      每月最後一天 20:00 本月仍無快照；`notifications_sent` 防重複，失敗下個整點重試、當天未成功放棄
+- [x] 每月填寫提醒：首頁提示已有；`NOTIFY_URL`（ntfy 相容，POST 純文字、`Title` 標頭）設定時推播：繳款日前 3 天、
+      每月最後一天 20:00 本月仍無快照；`notifications_sent` 防重複，失敗下個整點重試、當天未成功放棄。
+      繳款提醒 09:00 起才送；中文標題以 RFC 2047（`=?UTF-8?B?…?=`）編碼；`/data` 顯示推播主機（不顯示完整網址）與最近送出的提醒
 - [x] ~~匯出 CSV / Excel~~（由追加項目「匯出／匯入」取代）
 
 ## 部署
